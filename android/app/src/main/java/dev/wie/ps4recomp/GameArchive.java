@@ -28,6 +28,8 @@ final class GameArchive {
             File file = new File(root, name);
             if (!file.isFile() || file.length() == 0) return false;
         }
+        try { SaveMetadata.check(new File(root, "app0/sce_sys/param.sfo"), null); }
+        catch (IOException invalid) { return false; }
         return true;
     }
 

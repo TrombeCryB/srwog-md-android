@@ -20,8 +20,8 @@ public final class GameArchiveTest {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(output)) {
             for (String name : new String[]{"guest_image.bin", "app0/archive/common.zpsarc",
-                    "app0/movie/mv_archive.slim.cpk", "app0/archive/battle.zpsarc", extra}) {
-                byte[] data = {1,2,3,4};
+                    "app0/movie/mv_archive.slim.cpk", "app0/archive/battle.zpsarc", "app0/sce_sys/param.sfo", extra}) {
+                byte[] data = name.endsWith("param.sfo") ? SaveReviewTest.metadata(null) : new byte[]{1,2,3,4};
                 ZipEntry entry = new ZipEntry(name);
                 CRC32 crc = new CRC32();
                 crc.update(data);
@@ -72,6 +72,11 @@ public final class GameArchiveTest {
             Files.move(tmp.resolve("app0"), stage.resolve("app0"));
             GameArchive.recover(root);
             require(GameArchive.ready(root));
+            Path title = tmp.resolve("app0/sce_sys/param.sfo");
+            Files.write(title, new byte[512]);
+            require(!GameArchive.ready(root));
+            Files.delete(title);
+            require(!GameArchive.ready(root));
         } finally {
             try (java.util.stream.Stream<Path> paths = Files.walk(tmp)) {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toArray(Path[]::new)) Files.delete(path);

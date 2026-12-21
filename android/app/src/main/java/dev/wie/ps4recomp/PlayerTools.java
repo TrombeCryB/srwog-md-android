@@ -21,7 +21,21 @@ final class PlayerTools {
     private String exportSlot;
     private int frameLimit;
     private boolean choosingExport;
-    private SaveArchive pending;
+    private final SavePreview pending = new SavePreview();
+
+    void close() { pending.close(a.worker); }
+
+    boolean back() {
+        SaveArchive candidate = pending.get();
+        if (candidate == null || !a.canUpdate()) return false;
+        cancel(candidate);
+        return true;
+    }
+
+    private void cancel(SaveArchive candidate) {
+        if (pending.take(candidate))
+            task("正在取消…", () -> { candidate.discard(); return "已取消导入"; });
+    }
     private static volatile boolean transferring;
 
     PlayerTools(StartupActivity activity, SharedPreferences settings) {
@@ -164,7 +178,6 @@ final class PlayerTools {
                         task("正在恢复备份…", () -> {
                             SaveArchive s = new SaveArchive(root);
                             s.commit(true,true);
-                            s.discard();
                             return "已恢复备份";
                         })));
         } catch (IOException e) { a.label("存档目录不可用",15,GOLD); }
@@ -192,6 +205,9 @@ final class PlayerTools {
         a.worker.execute(() -> {
             String result;
             try { result = operation.run(); }
+            catch (SaveArchive.Changed error) {
+                result = "存档已变化，未覆盖。请重新选择 ZIP 并核对冲突。";
+            }
             catch (IOException | RuntimeException error) {
                 result = "操作未完成，请检查存档格式、可用空间和文件权限";
             } finally { transferring = false; }
@@ -221,13 +237,12 @@ final class PlayerTools {
                 return "存档已导出";
             });
         } else task("正在检查存档…", () -> {
+            SaveArchive candidate = new SaveArchive(root);
             try (InputStream in = a.getContentResolver().openInputStream(uri)) {
                 if (in == null) throw new IOException();
-                SaveArchive candidate = new SaveArchive(root);
-                try { candidate.preview(in); }
-                catch (IOException | RuntimeException e) { candidate.discard(); throw e; }
-                pending = candidate;
-            }
+                candidate.preview(in);
+            } catch (IOException | RuntimeException e) { candidate.discard(); throw e; }
+            pending.offer(candidate);
             return null;
         });
     }
@@ -238,22 +253,24 @@ final class PlayerTools {
     }
 
     private void preview() {
-        SaveArchive s = pending;
+        SaveArchive s = pending.get();
+        if (s == null) return;
         header("确认导入");
         int add = s.count() - s.conflicts;
         a.label("新存档 " + add + " 个  ·  同名 " + s.conflicts + " 个" +
                 (s.hasSystem() ? "  ·  包含系统档" : ""),16,LIGHT);
+        if (s.conflicts > 0) a.label("将覆盖的同名存档（选择覆盖时）\n" + s.conflictNames(), 13, LIGHT);
         a.label("导入前自动备份当前存档，仅保留最近一次备份",14,GOLD);
         if (add > 0) a.button(a.row(), "仅导入新存档", true, v -> apply(s,false));
         if (s.conflicts > 0) a.button(a.row(), "导入并覆盖同名存档", false, v ->
                 confirm("确认覆盖？","将替换 " + s.conflicts + " 个同名存档，其他存档保留。", () -> apply(s,true)));
-        a.button(a.row(),"取消",false, v -> task("正在取消…", () -> { s.discard(); return "已取消导入"; }));
+        a.button(a.row(),"取消",false, v -> cancel(s));
     }
 
     private void apply(SaveArchive s, boolean overwrite) {
+        if (!a.canUpdate() || !pending.take(s)) return;
         task("正在导入存档…", () -> {
             s.commit(false,overwrite);
-            s.discard();
             return "存档已导入";
         });
     }

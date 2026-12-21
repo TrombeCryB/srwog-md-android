@@ -3,6 +3,7 @@ package dev.wie.ps4recomp;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
+import java.security.*;
 import java.util.zip.*;
 
 /** Save slots of the CUSA04712 Android runtime. Only promote complete directories. */
@@ -15,7 +16,53 @@ final class SaveArchive {
     final File root, current, backup;
     private final File work;
     private final Set<String> incoming = new TreeSet<>();
+    private static final Set<File> active = new HashSet<>();
+    private final Map<String,String> reviewed = new TreeMap<>();
+    private final Map<String,String> staged = new TreeMap<>();
+    static final class Changed extends IOException {}
     int conflicts;
+
+    // Fingerprint all file names and contents, including files outside the export list.
+    // New, deleted and empty slots are distinct. Never follow a link during review.
+    private static String snapshot(File dir) throws IOException {
+        if (Files.isSymbolicLink(dir.toPath())) throw new IOException();
+        if (Files.notExists(dir.toPath())) return "missing";
+        if (!dir.isDirectory()) throw new IOException();
+        MessageDigest digest;
+        try { digest = MessageDigest.getInstance("SHA-256"); }
+        catch (NoSuchAlgorithmException e) { throw new IOException(e); }
+        long available = MAX;
+        try (DataOutputStream record = new DataOutputStream(new DigestOutputStream(
+                new OutputStream() {
+                    public void write(int b) {}
+                    public void write(byte[] b, int off, int len) {}
+                }, digest));
+             java.util.stream.Stream<Path> paths = Files.walk(dir.toPath(), 8)) {
+            Path[] entries = paths.limit(2049).sorted().toArray(Path[]::new);
+            if (entries.length > 2048) throw new IOException();
+            for (Path path : entries) {
+                if (Files.isSymbolicLink(path)) throw new IOException();
+                Path relative = dir.toPath().relativize(path);
+                if (relative.getNameCount() >= 8) throw new IOException();
+                record.writeUTF(relative.toString());
+                if (Files.isDirectory(path)) { record.writeLong(-1); continue; }
+                if (!Files.isRegularFile(path)) throw new IOException();
+                long size = Files.size(path);
+                record.writeLong(size);
+                try (InputStream in = Files.newInputStream(path)) {
+                    if (copy(in, record, available) != size) throw new IOException();
+                }
+                available -= size;
+            }
+        }
+        return Base64.getEncoder().encodeToString(digest.digest());
+    }
+
+    private void revalidate() throws IOException {
+        for (String name : incoming)
+            if (!snapshot(new File(current,name)).equals(reviewed.get(name)) ||
+                    !snapshot(new File(work,name)).equals(staged.get(name))) throw new Changed();
+    }
 
     SaveArchive(File base) throws IOException {
         if (base == null) throw new IOException("Storage unavailable");
@@ -30,6 +77,9 @@ final class SaveArchive {
 
     static synchronized void recover(File base) throws IOException {
         SaveArchive saves = new SaveArchive(base);
+        File[] abandoned = base.listFiles(f -> f.getName().matches("\\.moon-transfer-[0-9a-f-]{36}"));
+        if (abandoned != null) for (File f : abandoned)
+            if (!active.contains(f)) remove(f);
         File displaced = new File(base, ".moon-swapping");
         if (!displaced.exists()) return;
         if (!displaced.isDirectory() || Files.isSymbolicLink(displaced.toPath())) throw new IOException();
@@ -95,7 +145,11 @@ final class SaveArchive {
         return file.matches("(PARMDAT|MAPDATA|SYSDATA|SYSFLAG)\\.SAV|sce_sys/(param\\.(sfo|bin)|icon0\\.png)");
     }
 
-    synchronized void exportZip(OutputStream output, String slot) throws IOException {
+    void exportZip(OutputStream output, String slot) throws IOException {
+        synchronized (SaveArchive.class) { exportLocked(output, slot); }
+    }
+
+    private void exportLocked(OutputStream output, String slot) throws IOException {
         List<String> names = slots();
         if (names.isEmpty() || (slot != null && !names.contains(slot))) throw new IOException("Empty");
         long remaining = MAX;
@@ -126,7 +180,16 @@ final class SaveArchive {
     // The archive is bounded both before and after decompression. Read the
     // central directory as well, so a truncated transfer cannot overwrite saves.
     int preview(InputStream input) throws IOException {
-        discard();
+        synchronized (SaveArchive.class) {
+            discard();
+            recover(root);
+            active.add(work);
+        }
+        try { return extract(input); }
+        catch (IOException | RuntimeException e) { discard(); throw e; }
+    }
+
+    private int extract(InputStream input) throws IOException {
         if (!work.mkdir()) throw new IOException();
         File archive = new File(work, "incoming.zip");
         try (OutputStream out = new FileOutputStream(archive)) { copy(input, out, MAX + (1 << 20)); }
@@ -162,15 +225,27 @@ final class SaveArchive {
             File dir = new File(work, name);
             if (!valid(dir)) throw new IOException("Incomplete slot");
             File sfo = new File(dir, "sce_sys/param.sfo");
-            if (sfo.exists()) {
-                try (DataInputStream in = new DataInputStream(new FileInputStream(sfo))) {
-                    if (sfo.length() != 1600 || in.readInt() != 0x00505346) throw new IOException("Invalid slot metadata");
-                }
-            }
+            if (sfo.exists()) SaveMetadata.check(sfo, name);
+            File bin = new File(dir,"sce_sys/param.bin");
+            if (bin.exists() && bin.length() != 1328) throw new IOException("Invalid binary metadata");
             dir.setLastModified(new File(dir, "PARMDAT.SAV").lastModified());
-            if (new File(current, name).exists()) conflicts++;
+            staged.put(name, snapshot(dir));
+        }
+        synchronized (SaveArchive.class) {
+            for (String name : incoming) {
+                String state = snapshot(new File(current, name));
+                reviewed.put(name, state);
+                if (!"missing".equals(state)) conflicts++;
+            }
         }
         return incoming.size();
+    }
+
+    String conflictNames() {
+        List<String> names = new ArrayList<>();
+        for (Map.Entry<String,String> entry : reviewed.entrySet())
+            if (!"missing".equals(entry.getValue())) names.add(entry.getKey());
+        return String.join("\n", names);
     }
 
     int count() { return incoming.size(); }
@@ -178,14 +253,28 @@ final class SaveArchive {
     boolean hasSystem() { return incoming.contains("SAVEDATA-OMI-SYS"); }
 
     void discard() throws IOException {
-        incoming.clear();
-        conflicts = 0;
-        remove(work);
+        synchronized (SaveArchive.class) {
+            incoming.clear();
+            reviewed.clear();
+            staged.clear();
+            conflicts = 0;
+            active.remove(work);
+            remove(work);
+        }
     }
 
     // Called with the app-wide save transaction lock held, outside gameplay.
     void commit(boolean restore, boolean overwrite) throws IOException {
+        synchronized (SaveArchive.class) {
+            try { promote(restore, overwrite); }
+            finally { discard(); }
+        }
+    }
+
+    private void promote(boolean restore, boolean overwrite) throws IOException {
         recover(root);
+        active.add(work);
+        if (!restore) revalidate();
         if (restore && !backup.isDirectory()) throw new IOException("No backup");
         if (!restore && incoming.isEmpty()) throw new IOException();
         Files.createDirectories(current.getParentFile().toPath());
@@ -202,8 +291,10 @@ final class SaveArchive {
                 if (slot.exists() && !overwrite) continue;
                 remove(slot);
                 duplicate(new File(work, name), slot);
+                if (!snapshot(slot).equals(staged.get(name))) throw new Changed();
                 changed++;
             }
+            revalidate();
             if (changed == 0) throw new IOException("No new slots");
         }
         if (current.exists())

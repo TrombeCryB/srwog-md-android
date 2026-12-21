@@ -56,11 +56,16 @@ public final class StartupActivity extends Activity {
 
     void begin() {
         String pair = getString(R.string.local_game_archive);
-        if (pair.isEmpty() || StartupSession.running) { probe(); return; }
+        if (StartupSession.running) { probe(); return; }
+        gameRoot = GameLocation.current(this);
+        if (pair.isEmpty()) {
+            if (GameArchive.ready(gameRoot)) probe();
+            else showImport("");
+            return;
+        }
         String[] fields = pair.split(" ");
         archiveHash = fields[0];
         archiveSize = Long.parseLong(fields[1]);
-        gameRoot = GameLocation.current(this);
         if (gameRoot == null) { showImport("无法访问应用存储，请检查设备空间后重试"); return; }
         if (needsData()) {
             busy = true;
@@ -83,6 +88,15 @@ public final class StartupActivity extends Activity {
         label("导入游戏数据", 26, Color.WHITE).setTypeface(Typeface.DEFAULT_BOLD);
         updates.runtimeEntry(false);
         tools.buttons();
+        if (archiveHash == null) {
+            label("此版本需手动传输游戏数据。请将 guest_image.bin 和 app0 目录放到以下位置，再重新检查。", 16, 0xffd8eeff);
+            label(gameRoot == null ? "应用存储不可用" : gameRoot.getAbsolutePath(), 14, 0xff81e4f4);
+            label("请保留 app0/sce_sys/param.sfo 原文件，否则无法识别对应的存档目录。", 14, 0xffffcf81);
+            button(row(), "重新检查", true, v -> begin());
+            tools.locationButton();
+            actions();
+            return;
+        }
         label("解压外层安装包，选择其中的 GameData.zip。\n请保留数据包原样，无需再次解压。", 16, 0xffd8eeff);
         label("请预留 8 GB 可用空间  ·  导入期间请保持此页面打开", 13, 0xffaccade);
         if (!error.isEmpty()) label(error, 15, 0xffffcf81);
@@ -248,7 +262,7 @@ public final class StartupActivity extends Activity {
         if (!foreground) { deferred = plan; return; }
         busy = true;
         try {
-            if (archiveHash != null && !GameArchive.ready(GameLocation.current(this))) {
+            if (!GameArchive.ready(GameLocation.current(this))) {
                 busy = false;
                 begin();
                 return;
@@ -409,7 +423,12 @@ public final class StartupActivity extends Activity {
         row.addView(b, lp);
     }
 
+    @Override public void onBackPressed() {
+        if (tools == null || !tools.back()) super.onBackPressed();
+    }
+
     @Override protected void onDestroy() {
+        if (tools != null) tools.close();
         stopProbe();
         if (updates != null) updates.close();
         worker.shutdown();
