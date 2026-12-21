@@ -125,7 +125,14 @@ int main(void) {
     VkDeviceCreateInfo device_ci={.sType=VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,.queueCreateInfoCount=1,
         .pQueueCreateInfos=&queue};
     VkDevice device=NULL;
-    assert(guard_device(gpu,&device_ci,NULL,&device,table)==VK_SUCCESS);
+    VkResult result=guard_device(gpu,&device_ci,NULL,&device,table);
+    if (result==VK_ERROR_FEATURE_NOT_PRESENT) {
+        assert(!device && fatalities==6);
+        ((PFN_vkDestroyInstance)gpa(instance,"vkDestroyInstance"))(instance,NULL);
+        puts("SKIP: guard rejected unsupported device, no live timeline test");
+        return 77;
+    }
+    assert(result==VK_SUCCESS);
     VkSemaphoreTypeCreateInfo type={.sType=VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO,
         .semaphoreType=VK_SEMAPHORE_TYPE_TIMELINE};
     VkSemaphoreCreateInfo sem_ci={.sType=VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,.pNext=&type};

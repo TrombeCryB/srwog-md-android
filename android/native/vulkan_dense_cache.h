@@ -148,17 +148,40 @@ void *guard_arena(void *cache,uint64_t first,uint64_t last) {
     uint64_t begin=(first<<shift)&~(DENSE_UNIT-1);
     uint64_t end=(((last+1)<<shift)+DENSE_UNIT-1)&~(DENSE_UNIT-1);
     DenseRun **link=&map->live;
-    while (*link && (*link)->base+(*link)->size<=begin) link=&(*link)->next;
+    uint64_t lower=0;
+    while (*link && (*link)->base+(*link)->size<=begin) {
+        lower=(*link)->base+(*link)->size;
+        link=&(*link)->next;
+    }
     DenseRun *old=*link;
     if (old && old->base<=begin && end<=old->base+old->size) return old;
     if (old && old->base<begin) begin=old->base;
-    for (DenseRun *r=old;r && r->base<end;r=r->next)
-        if (end<r->base+r->size) end=r->base+r->size;
+    DenseRun *after=old;
+    while (after && after->base<end) {
+        if (end<after->base+after->size) end=after->base+after->size;
+        after=after->next;
+    }
     uint64_t size=end-begin;
     // Keep old storage alive while queued GPU transfers may still reference it.
     if (size>DENSE_LIMIT-map->allocated) {
         invalid_state("dense buffer budget exceeded (512 MiB)");
         return NULL;
+    }
+    // Grow an overlapping run geometrically in the direction of expansion.
+    // Never reserve through another run, the address limit or the total budget.
+    // Old buffers stay valid for submitted GPU work until normal teardown.
+    if (old!=after) {
+        uint64_t capacity=DENSE_UNIT;
+        while (capacity<size) capacity*=2;
+        uint64_t spare=capacity-size, budget=DENSE_LIMIT-map->allocated-size;
+        if (spare>budget) spare=budget;
+        if (begin<old->base) {
+            begin-=spare<begin-lower ? spare : begin-lower;
+        } else {
+            uint64_t upper=after ? after->base : (1ull<<35);
+            end+=spare<upper-end ? spare : upper-end;
+        }
+        size=end-begin;
     }
     DenseRun *run=cache_alloc(sizeof(*run)+(size>>shift));
     if (!run) { invalid_state("dense buffer allocation failed"); return NULL; }

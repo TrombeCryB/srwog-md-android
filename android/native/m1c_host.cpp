@@ -21,6 +21,7 @@
 // arena binding and EOP/compute interrupt wake-ups. Set M1C_TRACE=1 for periodic
 // (every 600) summaries; the first-N events always log.
 
+#include "render_profile.h"
 #include <android/log.h>
 #include <jni.h>
 #include "shadps4_vk/include/android_shader_cache.h"
@@ -484,46 +485,7 @@ extern "C" int m1c_guest_main(int argc, char **argv, const char *base) {
     g_host_boot_t0 = std::chrono::steady_clock::now();
     // Mirrors m1b_smoke's environment contract (window_android/path_util.cpp:92-96).
     if (!std::getenv("PS4RT_UPSCALER")) setenv("PS4RT_UPSCALER", "none", 0);
-    // M5/M6: optional external perf config (${base}/render_scale.txt) for clean same-APK A/B
-    // testing (scale=720|900|1080, cas=0|0.25, anisotropy=0|2|4|8|16, rcas=0|1, fsr1=0|1,
-    // vsync=0|1, vtx_throttle=0|1).
-    {
-        char cfg_path[4096];
-        snprintf(cfg_path, sizeof cfg_path, "%s/render_scale.txt", base);
-        if (FILE *fp = std::fopen(cfg_path, "r")) {
-            char line[128];
-            while (std::fgets(line, sizeof line, fp)) {
-                char *p = line;
-                while (*p == ' ' || *p == '\t') ++p;
-                if (*p == '\0' || *p == '#' || *p == '\n' || *p == '\r') continue;
-                char *nl = std::strpbrk(p, "\r\n");
-                if (nl) *nl = '\0';
-                if (std::strncmp(p, "scale=", 6) == 0) {
-                    setenv("PS4RT_RENDER_SCALE", p + 6, 1);
-                } else if (std::strncmp(p, "cas=", 4) == 0) {
-                    setenv("PS4RT_CAS", p + 4, 1);
-                } else if (std::strncmp(p, "anisotropy=", 11) == 0) {
-                    setenv("PS4RT_ANISOTROPY", p + 11, 1);
-                } else if (std::strncmp(p, "rcas=", 5) == 0) {
-                    setenv("PS4RT_RCAS", p + 5, 1);
-                } else if (std::strncmp(p, "fsr1=", 5) == 0) {
-                    setenv("PS4RT_FSR1", p + 5, 1);
-                } else if (std::strncmp(p, "vsync=", 6) == 0) {
-                    setenv("PS4RT_VSYNC", p + 6, 1);
-                } else if (std::strcmp(p, "shader_warmup=0") == 0 ||
-                           std::strcmp(p, "shader_warmup=1") == 0) {
-                    setenv("PS4RT_SHADER_WARMUP", p + 14, 1);
-                } else if (std::strncmp(p, "async_present=", 14) == 0) {
-                    setenv("PS4RT_ASYNC_PRESENT", p + 14, 1);
-                } else if (std::strncmp(p, "vtx_throttle=", 13) == 0) {
-                    setenv("PS4RT_VTX_THROTTLE", p + 13, 1);
-                } else if (p[0] >= '0' && p[0] <= '9') {
-                    setenv("PS4RT_RENDER_SCALE", p, 1);
-                }
-            }
-            std::fclose(fp);
-        }
-    }
+    read_render_profile(base);
     // M6 Wave 1 Item 6: GPU tier adaptive defaults (overridable by render_scale.txt / env):
     //   * Adreno 725 (marble): 720p + CAS 0.25 + 8x AF
     //   * Adreno 8xx (K90):    1080p + CAS 0 + 8x AF

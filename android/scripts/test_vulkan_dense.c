@@ -8,12 +8,13 @@
 #include <assert.h>
 #include <stdlib.h>
 #include <dlfcn.h>
+static int extension_path;
 static VkDevice device;
 static VkPhysicalDevice physical;
 static VkPhysicalDeviceMemoryProperties props;
 static PFN_vkGetDeviceProcAddr get_proc;
 static unsigned errors, copies, refs, dma, sparse, destroyed;
-static uint64_t addresses[1024], staging[1024];
+static uint64_t addresses[2048], staging[2048];
 static unsigned char cache[0x1b50] __attribute__((aligned(16)));
 static unsigned char instance[0x80] __attribute__((aligned(16)));
 #define FN(name) ((PFN_vk##name)get_proc(device,"vk" #name))
@@ -41,7 +42,7 @@ void buffer_init(void *obj,void *ins,uint64_t base,uint64_t size,unsigned mode,c
     assert(!FN(AllocateMemory)(device,&ai,NULL,&mem));
     assert(!FN(BindBufferMemory)(device,buffer,mem,0));
     VkBufferDeviceAddressInfo bi={.sType=VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO,.buffer=buffer};
-    r->gpu=FN(GetBufferDeviceAddress)(device,&bi);
+    r->gpu=extension_path ? FN(GetBufferDeviceAddressKHR)(device,&bi) : FN(GetBufferDeviceAddress)(device,&bi);
     assert(r->gpu);
     SLOT(obj,0x30,VkBuffer)=buffer;
     SLOT(obj,0x48,VkDeviceMemory)=mem;
@@ -105,9 +106,34 @@ int main(void) {
     table[0x490/8]=gpa(inst,"vkGetPhysicalDeviceFeatures2");
     table[0x50/8]=gpa(inst,"vkGetDeviceProcAddr");
     table[0x58/8]=gpa(inst,"vkCreateDevice");
-    assert(!guard_device(physical,&ci,NULL,&device,table));
-    table[0x5f0/8]=get_proc(device,"vkGetDeviceBufferMemoryRequirements");
-    assert(table[0x5f0/8]);
+    VkPhysicalDeviceProperties properties;
+    ((PFN_vkGetPhysicalDeviceProperties)table[0x30/8])(physical,&properties);
+    extension_path=properties.apiVersion<VK_API_VERSION_1_3;
+    printf("Dense test: %s\n",properties.deviceName);
+    if (extension_path) {
+        // Test the range manager in isolation on pre-1.3 devices offering KHR BDA.
+        // This does not qualify the device for the renderer or its startup guard.
+        VkPhysicalDeviceBufferDeviceAddressFeatures bda={
+            .sType=VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES};
+        VkPhysicalDeviceFeatures2 caps={.sType=VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,.pNext=&bda};
+        ((PFN_vkGetPhysicalDeviceFeatures2)table[0x490/8])(physical,&caps);
+        const char *ext=VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME;
+        ci.enabledExtensionCount=1;
+        ci.ppEnabledExtensionNames=&ext;
+        ci.pNext=&bda;
+        if (!bda.bufferDeviceAddress) {
+            puts("SKIP: no KHR buffer device address");
+            ((PFN_vkDestroyInstance)gpa(inst,"vkDestroyInstance"))(inst,NULL);
+            return 77;
+        }
+        assert(!((PFN_vkCreateDevice)table[0x58/8])(physical,&ci,NULL,&device));
+        assert(FN(GetBufferDeviceAddressKHR));
+        puts("KHR address path: isolated dense test only");
+    } else {
+        assert(!guard_device(physical,&ci,NULL,&device,table));
+        table[0x5f0/8]=get_proc(device,"vkGetDeviceBufferMemoryRequirements");
+        assert(table[0x5f0/8]);
+    }
     SLOT(instance,0x18,VkPhysicalDevice)=physical;
     SLOT(instance,0x30,VkDevice)=device;
     SLOT(cache,0,void *)=instance;
@@ -120,8 +146,11 @@ int main(void) {
     VkBufferCreateInfo buffer={.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,.size=1ull<<32,.flags=3,.usage=VK_BUFFER_USAGE_STORAGE_BUFFER_BIT};
     VkDeviceBufferMemoryRequirements request={.sType=VK_STRUCTURE_TYPE_DEVICE_BUFFER_MEMORY_REQUIREMENTS,.pCreateInfo=&buffer};
     VkMemoryRequirements2 req={.sType=VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2};
-    guard_requirements(device,&request,&req,table,cache);
-    assert(DENSE_MODE(cache)==DENSE_TAG && buffer.flags==3 && req.memoryRequirements.size==DENSE_UNIT);
+    if (extension_path) DENSE_MODE(cache)=DENSE_TAG;
+    else {
+        guard_requirements(device,&request,&req,table,cache);
+        assert(DENSE_MODE(cache)==DENSE_TAG && buffer.flags==3 && req.memoryRequirements.size==DENSE_UNIT);
+    }
     DenseRun *left=guard_arena(cache,1,1);
     guard_resident(cache,left,1,1);
     assert(guard_arena(cache,2,10)==left && addresses[1]==left->gpu+16384);
@@ -138,6 +167,21 @@ int main(void) {
     assert(!guard_arena(cache,0,65535) && errors==1);
     guard_release(cache,cache);
     assert(!refs && destroyed==1);
+    copies=0;
+    for (unsigned i=1; i<=32; i++) {
+        DenseRun *r=guard_arena(cache,0,i*64-1);
+        assert(r);
+        guard_resident(cache,r,0,i*64-1);
+        char *bytes=SLOT(r,16,char *);
+        if (i>1) assert(bytes[(i-2)*DENSE_UNIT]==i-1);
+        bytes[(i-1)*DENSE_UNIT]=(char)i;
+        assert(addresses[i*64-1]==r->gpu+((i*64-1)<<14));
+    }
+    assert(MAPPING(cache)->allocated<=63*DENSE_UNIT && copies<=5 && errors==1);
+    printf("PASS: repeated growth to 32 MiB, %llu MiB allocated, %u copies\n",
+        (unsigned long long)(MAPPING(cache)->allocated/DENSE_UNIT), copies);
+    guard_release(cache,cache);
+    assert(!refs && destroyed==2);
     FN(DestroyDevice)(device,NULL);
     ((PFN_vkDestroyInstance)gpa(inst,"vkDestroyInstance"))(inst,NULL);
     puts("PASS: dense Vulkan buffers, merge, address remap, DMA, budget and release");
