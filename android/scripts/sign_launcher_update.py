@@ -14,6 +14,9 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('apk', type=Path)
     p.add_argument('out', type=Path)
+    p.add_argument('--channel', required=True, help='Exact srwUpdateUrl of the target build')
+    p.add_argument('--public-key', required=True, help='Base64 SPKI from srwUpdatePublicKey')
+    p.add_argument('--package', required=True, choices=['dev.wie.ps4recomp', 'dev.wie.ps4recomp.turnip'])
     p.add_argument('--key', type=Path, required=True)
     p.add_argument('--tools', type=Path, required=True, help='Android SDK build-tools directory')
     p.add_argument('--revision', type=int, required=True)
@@ -42,20 +45,23 @@ def main():
     if args.out.resolve() in (args.key.resolve(), args.apk.resolve()):
         p.error('Output must be a new manifest path')
     pub = subprocess.check_output(['openssl','pkey','-in',args.key,'-pubout','-outform','DER'])
-    verifier = Path(__file__).resolve().parents[1]/'app/src/main/java/dev/wie/ps4recomp/ReleaseFeed.java'
-    if base64.b64encode(pub).decode() not in verifier.read_text():
+    channel = urlparse(args.channel)
+    if (channel.scheme != 'https' or not channel.hostname or channel.username is not None
+            or channel.query or channel.fragment):
+        p.error('Invalid update channel')
+    if base64.b64encode(pub).decode() != args.public_key:
         p.error('Wrong signing key for this channel')
     subprocess.run([args.tools/'apksigner','verify',args.apk], check=True)
     badging = subprocess.check_output([args.tools/'aapt','dump','badging',args.apk], text=True)
     package, code, version = re.search(r"package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", badging).groups()
     size = args.apk.stat().st_size
     target = urlparse(args.url)
-    if not (package == 'dev.wie.ps4recomp.turnip' and (not args.url or (target.scheme == 'https' and target.hostname
+    if not (package == args.package and (not args.url or (target.scheme == 'https' and target.hostname
             and not target.username)) and 0 < args.revision < 2**31 and 0 < len(args.notes) <= 800
             and 16 <= args.radius <= 60 and 160 <= args.gap <= 450 and size <= 256*1024**2
             and 1 <= args.min_code <= (args.max_code or int(code)) < 2**31):
         p.error('Invalid package, URL, version bounds or settings')
-    payload = dict(schema=1, package=package, code=int(code), version=version, revision=args.revision,
+    payload = dict(schema=1, channel=args.channel, package=package, code=int(code), version=version, revision=args.revision,
                    minCode=args.min_code, maxCode=args.max_code or int(code), notes=args.notes,
                    bytes=size, sha256=hashlib.sha256(args.apk.read_bytes()).hexdigest(), url=args.url,
                    config=dict(tapRadiusDp=args.radius, tapGapMs=args.gap, safeModels=args.safe_models,

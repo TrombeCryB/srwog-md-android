@@ -8,7 +8,8 @@ import java.nio.file.LinkOption;
 
 /** The launcher owns two slots: the active signed snapshot and its known-good fallback. */
 final class NativeUpdates {
-    private final Context app;
+    private final File filesDir, cacheDir;
+    private static final String INCOMING = "incoming-" + java.util.UUID.randomUUID() + "-";
     private final UpdateStore store;
     private final SharedPreferences prefs;
     private final File root;
@@ -16,22 +17,35 @@ final class NativeUpdates {
     private static final int BASELINE = 6;
 
     NativeUpdates(Context context) {
-        app = context.getApplicationContext();
-        store = new UpdateStore(app);
+        this(new UpdateStore(context), context.getNoBackupFilesDir(), context.getFilesDir(), context.getCacheDir());
+    }
+
+    NativeUpdates(UpdateStore store, File privateDir, File filesDir, File cacheDir) {
+        this.store = store;
+        this.filesDir = filesDir;
+        this.cacheDir = cacheDir;
         prefs = store.prefs;
-        root = new File(app.getNoBackupFilesDir(), "native-updates");
+        root = new File(privateDir, "native-updates");
+    }
+
+    private String incoming(NativeBundle bundle) {
+        return INCOMING + bundle.revision + "-" + bundle.hash + "-";
     }
 
     private File slot(int revision) { return new File(root, "v" + store.code + "-" + revision); }
 
     private ReleaseFeed read(String key) {
         ReleaseFeed f = store.get(key);
-        return f != null && f.code == store.code && f.applies(store.code) && f.bundle != null ? f : null;
+        return matching(f) ? f : null;
+    }
+
+    private boolean matching(ReleaseFeed f) {
+        return f != null && f.bundle != null && f.code == store.code && store.version.equals(f.name)
+                && f.applies(store.code);
     }
 
     boolean available(ReleaseFeed f) {
-        return f != null && f.bundle != null && f.code == store.code && f.applies(store.code)
-                && f.bundle.revision > prefs.getInt(MAX, BASELINE);
+        return matching(f) && f.bundle.revision > prefs.getInt(MAX, BASELINE);
     }
 
     boolean active() { return read(LIVE) != null; }
@@ -59,6 +73,9 @@ final class NativeUpdates {
         File[] files = root.listFiles();
         if (files == null) return;
         for (File dir : files) {
+            // Another Activity in this process may still be staging an update.
+            if (dir.getName().startsWith("incoming-") && !dir.getName().startsWith(INCOMING))
+                discard(dir);
             if (dir.getName().matches("v[0-9]+-[0-9]+") &&
                     (live == null || !dir.equals(slot(live.bundle.revision))) &&
                     (prior == null || !dir.equals(slot(prior.bundle.revision)))) discard(dir);
@@ -68,6 +85,7 @@ final class NativeUpdates {
     static void discard(File dir) {
         if (dir == null || Files.isSymbolicLink(dir.toPath())) return;
         for (String name : NativeBundle.NAMES) new File(dir, name).delete();
+        new File(dir, "snapshot.zip").delete();
         dir.delete();
     }
 
@@ -77,25 +95,27 @@ final class NativeUpdates {
         if (!available(feed)) throw new IOException("Incompatible update");
         if (Files.isSymbolicLink(root.toPath()) || (!root.isDirectory() && !root.mkdirs())) throw new IOException("Storage unavailable");
         NativeBundle bundle = feed.bundle;
-        File archive = File.createTempFile("native-", ".zip", app.getCacheDir());
-        File dir = null;
+        File dir = Files.createTempDirectory(root.toPath(), incoming(bundle)).toFile();
+        File archive = new File(dir,"snapshot.zip");
         try {
             try (FileOutputStream output = new FileOutputStream(archive)) {
                 ReleaseFeed.verify(in, output, bundle.size, bundle.hash, progress);
             }
-            dir = Files.createTempDirectory(root.toPath(), "incoming-").toFile();
             bundle.unpack(archive, dir);
+            for (String name : NativeBundle.NAMES) bundle.verifyFile(dir,name);
+            Files.delete(archive.toPath());
             return dir;
         } catch (Exception bad) {
             discard(dir);
             throw bad;
-        } finally { archive.delete(); }
+        }
     }
 
     void activate(ReleaseFeed feed, File dir) throws IOException {
         ReleaseFeed current = store.get("latest");
         if (StartupSession.running || current == null || !current.raw.equals(feed.raw) ||
-                !available(feed) || !root.equals(dir.getParentFile())) throw new IOException("Stale update");
+                !available(feed) || !root.equals(dir.getParentFile()) || !dir.getName().startsWith(incoming(feed.bundle))
+                || Files.isSymbolicLink(dir.toPath())) throw new IOException("Stale update");
         File target = slot(feed.bundle.revision);
         if (!dir.renameTo(target)) throw new IOException("Cannot promote");
         SharedPreferences.Editor edit = prefs.edit();
@@ -103,6 +123,10 @@ final class NativeUpdates {
         if (!edit.putString(LIVE, feed.raw).putInt(MAX, feed.bundle.revision).putBoolean("hotTrial", true)
                 .remove("hotFailed").remove("failures").remove("failed").remove("stable").remove("safe")
                 .commit()) throw new IOException("Persistence");
+    }
+
+    static SharedPreferences.Editor confirm(SharedPreferences.Editor edit) {
+        return edit.remove("hotTrial").remove("hotPrevious").remove("trial").remove("previous");
     }
 
     static void rollback(SharedPreferences prefs, SharedPreferences.Editor edit) {
@@ -139,7 +163,7 @@ final class NativeUpdates {
                 try {
                     bundle.verifyFile(parent, NativeBundle.DRIVER);
                     if (!key.equals("hotCache") || target.lastModified() >=
-                            new File(app.getFilesDir(),"custom_driver/" + NativeBundle.DRIVER).lastModified()) return;
+                            new File(filesDir,"custom_driver/" + NativeBundle.DRIVER).lastModified()) return;
                 } catch (Exception stale) { /* Replace only the managed copy. */ }
             }
             if (ours) Files.delete(target.toPath());
@@ -167,8 +191,8 @@ final class NativeUpdates {
 
     void selectDriver(File source) throws Exception {
         NativeBundle bundle = source == null ? null : read(LIVE).bundle;
-        stageDriver(new File(app.getFilesDir(), "custom_driver/" + NativeBundle.DRIVER), source, bundle, "hotSource");
-        stageDriver(new File(app.getCacheDir(), "custom_turnip/" + NativeBundle.DRIVER), source, bundle, "hotCache");
+        stageDriver(new File(filesDir, "custom_driver/" + NativeBundle.DRIVER), source, bundle, "hotSource");
+        stageDriver(new File(cacheDir, "custom_turnip/" + NativeBundle.DRIVER), source, bundle, "hotCache");
     }
 
     File resolve(boolean compat, boolean turnip) throws Exception {
@@ -181,8 +205,7 @@ final class NativeUpdates {
         File dir = slot(feed.bundle.revision);
         try {
             String name = compat ? NativeBundle.COMPAT : NativeBundle.MAIN;
-            feed.bundle.verifyFile(dir, name);
-            if (turnip) feed.bundle.verifyFile(dir, NativeBundle.DRIVER);
+            for (String module : NativeBundle.NAMES) feed.bundle.verifyFile(dir,module);
             selectDriver(turnip ? new File(dir, NativeBundle.DRIVER) : null);
             return new File(dir, name);
         } catch (Exception invalid) {

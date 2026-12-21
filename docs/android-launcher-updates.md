@@ -4,7 +4,7 @@
 
 Install a higher version code with the same package and signing certificate. Do not uninstall or clear storage. The installer keeps the existing app directories. The launcher checks for the existing game files before requesting an archive. A 1.2.0 user needs one manual upgrade to get the updater.
 
-Use 下载运行环境 on the first upgrade screen, the game data import screen, the graphics recovery screen or the update panel. Launchers that support shortcuts also show it when the icon is long-pressed. A matching cached update opens directly. Otherwise the launcher checks the signed feed. Choose 离线导入清单 for offline use, then select the matching ZIP. The upgrade screen appears once per version for existing installations with game data. A notification about a newer APK can be deferred. The automatic check runs before normal import, GPU probing and SDL initialization, at most once per six hours. It has a 1.6 second foreground budget. A slow response can be staged for the next launch. Automatic checking can be disabled. No report is sent by this check.
+On builds with a configured channel, use 下载运行环境 on the first upgrade screen, the game data import screen, the graphics recovery screen or the update panel. Launchers that support shortcuts also show it when the icon is long-pressed. A matching cached update opens directly. Otherwise the launcher checks the signed feed. Choose 离线导入清单 for offline use, then select the matching ZIP. The upgrade screen appears once per version for existing installations with game data. A notification about a newer APK can be deferred. The automatic check runs before normal import, GPU probing and SDL initialization, at most once per six hours. It has a 1.6 second foreground budget. A slow response can be staged for the next launch. Automatic checking can be disabled. No report is sent by this check.
 
 ## Player settings
 
@@ -14,7 +14,19 @@ Save management supports one slot or a complete ZIP exported from this Android b
 
 ## Configuration and installer trust
 
-The Turnip build checks the latest GitHub Release of this fork for a signed update.json asset. No release is required for offline use. Local files can be selected through the Android document picker. ReleaseFeed verifies an RSA/SHA-256 signature over the exact decoded JSON bytes, package, schema, monotonically increasing revision and version range. The public key is in ReleaseFeed.java. Independent maintainers must replace the key and endpoint for their own channel. Keep both private signing keys and all local build artifacts outside Git.
+Updates default to **off**, including offline manifest import and previously cached native slots. The APK signing identity, runtime signing key and release feed belong to the distributor. Neither the standard app ID nor the Turnip suffix selects a contributor channel. Upstream feedback goes to Audrey-cn by default. Players can preview, edit, copy or share before choosing to open a public issue.
+
+For an independent build, set the following Gradle properties explicitly. Only public information belongs in the APK. Keep the APK signing keystore and the separate runtime signing key outside the checkout. Use an RSA public key in base64 DER SubjectPublicKeyInfo format. Supply a canonical HTTPS manifest URL without credentials, query or fragment.
+
+```sh
+# Use the actual package selected for this build.
+PACKAGE=dev.wie.ps4recomp
+CHANNEL=https://example.org/android/update.json
+PUBLIC_KEY=$(openssl pkey -pubin -in "$UPDATE_PUBLIC_PEM" -outform DER | openssl base64 -A)
+(cd android && bash gradlew "-PsrwUpdateUrl=$CHANNEL" "-PsrwUpdatePublicKey=$PUBLIC_KEY" :app:assembleRelease)
+```
+
+Forks may also pass `-PsrwIssuesUrl=https://github.com/OWNER/REPO/issues/new`. A partial URL/key pair fails the build. The signed payload binds the exact channel, package, schema, version bounds and revision. Earlier manifests without a channel are rejected by this launcher. Sign a new revision for the configured channel before rollout. The signed APK and native library ZIP each have independent lengths and SHA-256 digests. Each OS installer request gets its own read-only file and URI. After a permission prompt the same file is verified again.
 
 Supported settings are tap radius (16–60 dp), tap gap (160–450 ms), and comma-separated exact Android model names for compatibility mode and supported system Vulkan selection. Driver capability checks still apply. The next normal start uses the new settings. Until stable presentation is recorded, a detected startup crash restores the previous settings and blocks that revision. A new revision is required to retry. Configuration and native trial states are tracked separately. An APK is never automatically downgraded.
 
@@ -24,6 +36,7 @@ Generate a local manifest with the private key corresponding to the pinned publi
 
 ```sh
 python3 android/scripts/sign_launcher_update.py "$APK" "$OUT/update.json" \
+  --channel "$CHANNEL" --public-key "$PUBLIC_KEY" --package "$PACKAGE" \
   --tools "$ANDROID_HOME/build-tools/35.0.0" --key "$UPDATE_KEY" \
   --revision 1 --min-code 10 --notes 'Launcher update' --radius 28 --gap 260
 ```
@@ -36,6 +49,7 @@ For a compatible fix, keep the base APK and its version code, package a complete
 
 ```sh
 python3 android/scripts/sign_launcher_update.py "$APK" "$OUT/update.json" \
+  --channel "$CHANNEL" --public-key "$PUBLIC_KEY" --package "$PACKAGE" \
   --tools "$ANDROID_HOME/build-tools/35.0.0" --key "$UPDATE_KEY" \
   --revision "$FEED_REV" --min-code 15 --max-code 15 --notes "$NOTES" \
   --url "$BASE_APK_URL" --native-dir "$ABI" --bundle "$OUT/native.zip" \
@@ -48,7 +62,7 @@ The --frame-limit-v1 flag is reserved for snapshots implementing PS4RT_PRESENT_L
 
 Omit --native-dir to extract the snapshot directly from the signed APK. The ZIP contains only libmain.so, libmain_compat.so and libvulkan_freedreno.so. Keep the SDL/JNI ABI, the app-private driver discovery paths and all packaged dependencies compatible. A launcher UI, permission, SDL, Java or ABI change requires a new APK and a new version code. Only distribute artifacts for which you have redistribution rights.
 
-Upload verified assets before making the signed update.json the latest release. The app uses the same verification path for a selected local manifest and ZIP. Download requires player confirmation. The launcher limits compressed bundles to 256 MiB and each library to 128 MiB. It checks the signed length and SHA-256 of the ZIP and each file, the closed filename list and ELF header, then promotes a read-only directory in private storage. Before launch it verifies the signed metadata again and checks the selected files. A manual Turnip source is preserved. Never modify executable files in a running session.
+Upload verified assets before making the signed update.json the latest release. The app uses the same verification path for a selected local manifest and ZIP. Download requires player confirmation. The launcher limits compressed bundles to 256 MiB and each library to 128 MiB. It checks the signed length and SHA-256 of the ZIP and each file, the closed filename list and ELF header, then promotes a read-only directory in private storage. Before launch it verifies the signed metadata again and checks all three files. A manual Turnip source is preserved. Never modify executable files in a running session.
 
 The first launch is provisional until the existing presentation watchdog reports stability. A detected startup crash or explicit Vulkan failure restores the previous proven slot, or the bundled libraries. A failed or manually removed revision will not be offered again. Issue a higher revision to retry. A driver staged on a device does not establish that its GPU can run Turnip. System Vulkan capability checks remain in force.
 

@@ -40,7 +40,7 @@
 
 ## 1.4.0 · 热更新 / ホットアップデート / 핫 업데이트 / Native updates
 
-[1.4.0 APK](https://github.com/TrombeCryB/srwog-md-android/releases/download/v1.4.0/MoonDwellers-1.4.0.apk) · [1.4.0 release](https://github.com/TrombeCryB/srwog-md-android/releases/tag/v1.4.0) · [Update protocol](docs/android-launcher-updates.md)
+[Update protocol](docs/android-launcher-updates.md)
 
 | | |
 |---|---|
@@ -60,7 +60,7 @@
 | 한국어 | 1.2.0에서는 기존 앱을 삭제하지 말고 같은 서명의 새 APK를 덮어 설치하세요. 아이콘을 길게 누르거나 데이터 가져오기 및 복구 화면에서 업데이트와 피드백을 열 수 있습니다. 시작 실패 시 서명된 터치 및 기기 설정이 이전 상태로 돌아갑니다. APK 설치에는 확인이 필요합니다. 보고서를 편집, 복사, 공유하거나 GitHub에 공개 등록할 수 있습니다. |
 | English | Upgrade 1.2.0 in place with the same signing key. Keep app storage intact. Long-press the icon or open the import or recovery screen. Signed touch and device settings roll back on a detected startup crash. APK updates require confirmation. Preview, copy, share or explicitly submit a public issue on GitHub. |
 
-[Launcher details and offline signing](docs/android-launcher-updates.md) · [Public issues](https://github.com/TrombeCryB/srwog-md-android/issues)
+[Launcher details and offline signing](docs/android-launcher-updates.md) · [Public issues](https://github.com/Audrey-cn/srwog-md-android/issues)
 
 </details>
 
@@ -101,7 +101,7 @@
 - **存档管理**　导出单个存档或全部存档，导入本安卓版的 ZIP 时可预览冲突、确认覆盖并恢复上一次备份。卸载前请把 ZIP 保存到应用目录之外。
 - **游戏数据位置**　可在默认目录与 `Android/media` 间切换。两处共用存档，游戏资源不会自动迁移。新目录为空时需重新导入 `GameData.zip`。
 - **地图操作**　直接触控模式下，双指张开放大、捏合缩小，双指轻点仍为 ×。
-- **下载运行环境**　1.5.0 已内置第 6 版运行库，包含骁龙 870 启动时的内存对齐修复。后续可长按图标或在恢复页直接检查更新。服务器支持时可断点续传。
+- **下载运行环境**　1.5.0 已内置第 6 版运行库，包含骁龙 870 启动时的内存对齐修复。仅配置了更新渠道的版本会显示下载入口，可长按图标或在恢复页检查。服务器支持时可断点续传。
 
 ### 1.1.1 · 启动闪退怎么办
 
@@ -141,7 +141,7 @@ Vulkan 対応の Android 8.0 以上の ARM64 端末が対象です。ご自身�
 - **存档管理**　個別または全スロットを ZIP に書き出せます。この Android 版の ZIP を読み込む際は上書き対象を確認でき、直前のバックアップに戻せます。アンインストール前に ZIP をアプリの外に保存してください。
 - **游戏数据位置**　標準の場所と `Android/media` でセーブを共有します。ゲームデータは自動で移動しません。空の場所に切り替えたら `GameData.zip` を再度読み込んでください。
 - **マップ操作**　直接タッチ操作では指 2 本を開くと拡大、閉じると縮小、タップすると × です。
-- **下载运行环境**　同梱のランタイム第 6 版には Snapdragon 870 の起動時のメモリアラインメント修正が含まれます。アイコンの長押しや復旧画面から更新を確認できます。対応サーバーでは中断したダウンロードを再開できます。
+- **下载运行环境**　同梱のランタイム第 6 版には Snapdragon 870 の起動時のメモリアラインメント修正が含まれます。更新先が設定されたビルドでは、アイコンの長押しや復旧画面から更新を確認できます。対応サーバーでは中断したダウンロードを再開できます。
 
 ### 1.1.1 · 起動時に終了する場合
 
@@ -181,7 +181,7 @@ Vulkan을 지원하는 Android 8.0 이상 ARM64 기기가 필요합니다. 정�
 - **存档管理**　슬롯 하나 또는 전체를 ZIP으로 내보낼 수 있습니다. 이 Android 버전의 ZIP을 가져올 때 덮어쓸 항목을 확인하고 이전 백업으로 복원할 수 있습니다. 앱을 삭제하기 전에 ZIP을 앱 폴더 밖에 보관하세요.
 - **游戏数据位置**　기본 경로와 `Android/media`는 저장 데이터를 공유합니다. 게임 파일은 자동으로 이동하지 않습니다. 빈 경로로 바꾸면 `GameData.zip`을 다시 가져오세요.
 - **지도 조작**　직접 터치 모드에서 두 손가락을 벌리면 확대하고 오므리면 축소합니다. 두 손가락으로 가볍게 누르면 ×가 입력됩니다.
-- **下载运行环境**　내장 런타임 6판에는 Snapdragon 870의 시작 시 메모리 정렬 문제 수정이 포함됩니다. 아이콘을 길게 누르거나 복구 화면에서 업데이트를 확인하세요. 서버가 지원하면 이어받을 수 있습니다.
+- **下载运行环境**　내장 런타임 6판에는 Snapdragon 870의 시작 시 메모리 정렬 문제 수정이 포함됩니다. 업데이트 채널이 설정된 빌드에서는 아이콘을 길게 누르거나 복구 화면에서 업데이트를 확인하세요. 서버가 지원하면 이어받을 수 있습니다.
 
 ### 1.1.1 · 시작 중 게임이 종료될 때
 
@@ -221,7 +221,7 @@ Save and exit the game. Long-press the app icon and choose **画质与存档**. 
 - **存档管理** — Export one slot or all saves. Import a ZIP from this Android build, review conflicts before overwriting and restore the previous backup if needed. Store the ZIP outside the app before uninstalling.
 - **游戏数据位置** — The default directory and `Android/media` share saves. Switching leaves game files in place. Import `GameData.zip` again if the destination is empty.
 - **Map gestures** — In direct touch mode, spread two fingers to zoom in, pinch to zoom out or tap with both fingers for ×.
-- **下载运行环境** — Bundled runtime revision 6 includes the alignment fix for Snapdragon 870 startup crashes. Long-press the icon or open recovery to check for updates. Downloads can resume when the server supports range requests.
+- **下载运行环境** — Bundled runtime revision 6 includes the alignment fix for Snapdragon 870 startup crashes. On builds with a configured channel, long-press the icon or open recovery to check for updates. Downloads can resume when the server supports range requests.
 
 ### 1.1.1 · If the game closes at startup
 
@@ -326,7 +326,7 @@ On a fresh installation, choose the intact `GameData.zip` in the Android documen
 
 ### Updating an existing installation
 
-When building with precompiled JNI libraries, include `libcpu_caps.so` from `android/native/cpu_caps.c` and `libstartup_probe.so` from `android/native/startup_probe.c` (link the startup probe against `android` and `vulkan`). Set `SDL3_SRC` to the version of the packaged SDL library. For in-place updates of the legacy Turnip package, use `-PsrwTurnipUpgrade=true` and the original signing key. Keep the default application ID for standard installations. Automatic update checks target the Turnip package only. Independent builds should configure their own update URL and public key in `ReleaseFeed.java` and the issue tracker in `Feedback.java` before distribution. See [launcher updates](docs/android-launcher-updates.md).
+When building with precompiled JNI libraries, include `libcpu_caps.so` from `android/native/cpu_caps.c` and `libstartup_probe.so` from `android/native/startup_probe.c` (link the startup probe against `android` and `vulkan`). Set `SDL3_SRC` to the version of the packaged SDL library. For in-place updates of the legacy Turnip package, use `-PsrwTurnipUpgrade=true` and the original signing key. Keep the default application ID for standard installations. Updates are disabled unless the maintainer supplies both `srwUpdateUrl` and `srwUpdatePublicKey` at build time. Feedback defaults to the upstream issue tracker. Forks can set `srwIssuesUrl` separately. See [launcher updates](docs/android-launcher-updates.md).
 
 Keep the package name and signing key unchanged for in-place updates. The build checks the SDL release string when available to catch mismatches between Java and native code before launch.
 
@@ -354,6 +354,7 @@ Replace `<applicationId>` with the installed package name (for example, `dev.wie
 ├── graphics-report.txt   (after manual export)
 ├── saves/                (created by the game)
 └── app0/
+    ├── sce_sys/param.sfo  (required for the save namespace)
     └── (your local BYOG .zpsarc / .cpk / data files)
 ```
 

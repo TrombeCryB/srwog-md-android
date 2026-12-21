@@ -11,8 +11,9 @@ import javax.net.ssl.HttpsURLConnection;
 
 /** Signed settings, version-bound native snapshots and OS-installed launcher upgrades. */
 final class ReleaseFeed {
-    static final String CHANNEL = "https://github.com/TrombeCryB/srwog-md-android/releases/latest/download/update.json";
-    private static final String KEY = "MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAySdVaSGgzd6NemM4RoZw94iLgwiesi8KdFM/lp/eI/5Hs09vP+VipUJEIN9XXH5qQ25HYNlFR7gvIRqvKVnpoJ8aCvaWXrmlWXfz76ZONvlWWd0lgb5pqHVidOY6ty6adqrDKJaTm3L+HWtWMyGuQj2e0omiGv+h4/SWDIVfPLuxGVhvKtqJwo0xb96dunRdFbWMSJfJNnLuWQPvvnVR6IbKb/zPrNNCEsiLbI2z7BY+wJTfSFYxkBKta3mwCfUEdDAAq+WDq6q9DroDGFGp7nRU/6cphiP1uPLlfHMsOb4FeZIBoAKlznmh1cwtWZD6kvUyb/Shta8Uj0l4Ray3skfsiDxDQIwpShib7TUF8zB/cctiTb1eL/BzPKO4Ho8w5tLnYhvCLepY12DCYxJ6yfWKA53UZIi7obc/0lZFLFlLkzWRd+YYXJQZRP+0T4mq5wTJ03EeyQYtVNxxSlPhbN+7qYjL7lr8qVMoO5aVedZLPXwLZyD90BvWHETCCq/RAgMBAAE=";
+    static final String CHANNEL = BuildConfig.SRW_UPDATE_URL;
+    private static final String KEY = BuildConfig.SRW_UPDATE_PUBLIC_KEY;
+    static boolean enabled() { return !CHANNEL.isEmpty() && !KEY.isEmpty(); }
     static final int LIMIT = 32768;
     final String raw, name, notes, url, mirror, hash, compatible, system;
     final int code, revision, min, max, radius, gap;
@@ -26,6 +27,7 @@ final class ReleaseFeed {
     }
 
     ReleaseFeed(String envelope, String app) throws Exception {
+        if (!enabled()) throw new IOException("No trusted update channel");
         raw = envelope;
         if (raw.length() > LIMIT) throw new IOException();
         JSONObject outer = new JSONObject(raw);
@@ -37,7 +39,7 @@ final class ReleaseFeed {
         if (!verifier.verify(Base64.getDecoder().decode(outer.getString("signature"))))
             throw new SignatureException();
         JSONObject json = new JSONObject(new String(data, StandardCharsets.UTF_8));
-        if (json.getInt("schema") != 1 || !json.getString("package").equals(app)) throw new IOException();
+        if (!CHANNEL.equals(json.getString("channel")) || json.getInt("schema") != 1 || !json.getString("package").equals(app)) throw new IOException();
         revision = value(json, "revision", 1, Integer.MAX_VALUE);
         min = value(json, "minCode", 1, Integer.MAX_VALUE);
         max = value(json, "maxCode", min, Integer.MAX_VALUE);
@@ -111,6 +113,7 @@ final class ReleaseFeed {
     }
 
     static String fetch() throws Exception {
+        if (!enabled()) throw new IOException("No trusted update channel");
         HttpsURLConnection c = open(CHANNEL, 6000);
         try (InputStream in = c.getInputStream()) { return read(in); }
         finally { c.disconnect(); }

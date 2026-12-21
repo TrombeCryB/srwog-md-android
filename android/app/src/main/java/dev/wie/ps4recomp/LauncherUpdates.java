@@ -21,21 +21,23 @@ final class LauncherUpdates {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService network = Executors.newFixedThreadPool(2);
     private ReleaseFeed selected;
+    private InstallerArtifact awaitingPermission;
     private volatile int epoch;
     private boolean closed;
 
     LauncherUpdates(StartupActivity a) { this.a = a; store = new UpdateStore(a); modules = new NativeUpdates(a); }
 
-    void close() { closed = true; epoch++; network.shutdown(); ui.removeCallbacksAndMessages(null); }
+    // Leave cleanup continuations queued. The invalid epoch prevents UI or slot changes.
+    void close() { closed = true; epoch++; network.shutdown(); }
     private boolean current(int token) { return !closed && token == epoch && !a.isFinishing(); }
 
     void start(boolean manual, boolean updateMenu, boolean runtimeMenu) {
         if (!StartupSession.running) { store.prepare(); modules.prepare(); }
         if (runtimeMenu) { runtime(); return; }
         if (updateMenu) { panel(""); return; }
-        if (UpdateProvider.apk(a).lastModified() < System.currentTimeMillis() - 86400000)
-            UpdateProvider.apk(a).delete();
-        if (manual || !store.app.equals("dev.wie.ps4recomp.turnip")) { a.begin(); return; }
+        InstallerArtifact.clean(a.getCacheDir());
+        if (manual) { a.begin(); return; }
+        if (!ReleaseFeed.enabled()) { normalStart(); return; }
         long elapsed = System.currentTimeMillis() - store.prefs.getLong("lastAttempt", 0);
         if (!store.prefs.getBoolean("automatic", true) || (elapsed >= 0 && elapsed < PERIOD)) {
             decide(false, "");
@@ -70,6 +72,7 @@ final class LauncherUpdates {
     }
 
     void runtimeEntry(boolean primary) {
+        if (!ReleaseFeed.enabled()) return;
         ReleaseFeed cached = store.get("latest");
         boolean ready = modules.available(cached);
         String text = ready ? "下载运行环境 · 第 " + cached.bundle.revision + " 版" : "下载运行环境";
@@ -79,6 +82,7 @@ final class LauncherUpdates {
     }
 
     private void runtime() {
+        if (!ReleaseFeed.enabled()) { panel("此版本未配置更新渠道"); return; }
         if (StartupSession.running) { panel("请先存档并退出游戏，再更新运行环境"); return; }
         ReleaseFeed cached = store.get("latest");
         if (modules.available(cached)) offerNative(cached);
@@ -99,8 +103,10 @@ final class LauncherUpdates {
         if (readyToPlay) a.button(a.row(), "返回启动页", true, v -> a.begin());
         else if (!StartupSession.running) runtimeEntry(true);
         LinearLayout line = a.row();
-        a.button(line, "检查更新", false, v -> check(true, null));
-        a.button(line, "离线导入清单", false, v -> pick(JSON));
+        if (ReleaseFeed.enabled()) {
+            a.button(line, "检查更新", false, v -> check(true, null));
+            a.button(line, "离线导入清单", false, v -> pick(JSON));
+        } else a.label("此版本未配置更新渠道，使用内置运行环境", 14, 0xff81e4f4);
         ReleaseFeed cached = store.get("latest");
         if (cached != null && cached.code > store.code)
             a.button(a.row(), "查看新版 " + cached.name, true, v -> offer(cached));
@@ -115,13 +121,13 @@ final class LauncherUpdates {
         a.tools.buttons();
         boolean auto = store.prefs.getBoolean("automatic", true);
         line = a.row();
-        a.button(line, "自动检查  " + (auto ? "开" : "关"), false, v -> {
+        if (ReleaseFeed.enabled()) a.button(line, "自动检查  " + (auto ? "开" : "关"), false, v -> {
             store.prefs.edit().putBoolean("automatic", !auto).apply();
             panel("");
         });
         a.button(line, "反馈问题", false, v -> a.feedback());
         if (!readyToPlay) a.button(a.row(), "返回启动页", false, v -> a.begin());
-        a.label("热更新在下次启动生效，保留游戏数据和存档", 13, 0xff8fadc3);
+        if (ReleaseFeed.enabled()) a.label("热更新在下次启动生效，保留游戏数据和存档", 13, 0xff8fadc3);
     }
 
     private void pick(int request) {
@@ -133,7 +139,10 @@ final class LauncherUpdates {
 
     void result(int request, int result, Intent data) {
         if (request == PERMISSION) {
-            if (a.getPackageManager().canRequestPackageInstalls() && selected != null) install();
+            InstallerArtifact artifact = awaitingPermission;
+            awaitingPermission = null;
+            if (artifact != null && a.getPackageManager().canRequestPackageInstalls())
+                install(artifact);
             else panel("未安装更新，仍保留原版本");
         } else if (request == INSTALL) {
             panel(result == Activity.RESULT_OK ? "更新已安装" : "安装取消或未完成，仍可使用原版本");
@@ -188,7 +197,7 @@ final class LauncherUpdates {
             ui.post(() -> {
                 // A slow automatic check may cache the signed offer, never switch live settings mid-game.
                 if (!current(token)) {
-                    if (!manual && f != null && store.prefs.getBoolean("automatic", true))
+                    if (!closed && !manual && f != null && store.prefs.getBoolean("automatic", true))
                         store.prefs.edit().putString("delayed", f.raw).apply();
                     return;
                 }
@@ -258,12 +267,16 @@ final class LauncherUpdates {
                 };
                 if (uri == null) verified = UpdateTransfer.download(a.getCacheDir(), bundle.url, bundle.mirror,
                         bundle.size, bundle.hash, notify, (url,offset) -> ReleaseFeed.open(url,15000,offset));
-                File staged;
+                File ready = null;
                 try (InputStream input = uri == null ? new FileInputStream(verified) : a.getContentResolver().openInputStream(uri)) {
-                    staged = modules.stage(feed, input, uri == null ? n -> {
+                    ready = modules.stage(feed, input, uri == null ? n -> {
                         if (epoch != token) throw new CancellationException();
                     } : notify);
+                } catch (Exception failure) {
+                    NativeUpdates.discard(ready);
+                    throw failure;
                 }
+                File staged = ready;
                 ui.post(() -> {
                     if (!current(token)) { NativeUpdates.discard(staged); return; }
                     try {
@@ -324,12 +337,10 @@ final class LauncherUpdates {
                         out.getFD().sync();
                     }
                 }
-                checkApk(part, feed);
-                File file = part;
+                InstallerArtifact artifact = new InstallerArtifact(a.getCacheDir(),part,feed);
                 ui.post(() -> {
-                    if (!current(token)) { file.delete(); return; }
-                    if (!file.renameTo(UpdateProvider.apk(a))) { file.delete(); panel("无法保存安装包"); return; }
-                    install();
+                    if (!current(token)) { artifact.file.delete(); return; }
+                    install(artifact);
                 });
             } catch (Exception ex) {
                 if (part != null) part.delete();
@@ -348,18 +359,37 @@ final class LauncherUpdates {
                 !java.util.Arrays.equals(info.signatures, installed.signatures)) throw new IOException();
     }
 
-    private void install() {
-        if (StartupSession.running || !UpdateProvider.apk(a).isFile()) { panel("请退出游戏后重新更新"); return; }
-        try {
-            if (!a.getPackageManager().canRequestPackageInstalls()) {
-                a.startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:" + store.app)), PERMISSION);
-                return;
+    private void install(InstallerArtifact artifact) {
+        if (StartupSession.running || awaitingPermission != null) { panel("请退出游戏后重新更新"); return; }
+        int token = ++epoch;
+        title("正在确认安装包…");
+        network.execute(() -> {
+            try {
+                artifact.verify();
+                checkApk(artifact.file,artifact.feed);
+                ui.post(() -> {
+                    if (!current(token)) return;
+                    if (StartupSession.running) { panel("游戏运行中，已取消安装"); return; }
+                    try {
+                        if (!a.getPackageManager().canRequestPackageInstalls()) {
+                            awaitingPermission = artifact;
+                            a.startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:" + store.app)), PERMISSION);
+                            return;
+                        }
+                        a.startActivityForResult(new Intent(Intent.ACTION_INSTALL_PACKAGE)
+                                .setDataAndType(UpdateProvider.uri(a,artifact.file), "application/vnd.android.package-archive")
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                .putExtra(Intent.EXTRA_RETURN_RESULT, true), INSTALL);
+                    } catch (RuntimeException e) {
+                        awaitingPermission = null;
+                        panel("无法打开系统安装界面，可手动覆盖安装签名一致的 APK");
+                    }
+                });
+            } catch (Exception invalid) {
+                artifact.file.delete();
+                ui.post(() -> { if (current(token)) panel("安装包已失效，请重新下载"); });
             }
-            a.startActivityForResult(new Intent(Intent.ACTION_INSTALL_PACKAGE)
-                    .setDataAndType(UpdateProvider.uri(a), "application/vnd.android.package-archive")
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    .putExtra(Intent.EXTRA_RETURN_RESULT, true), INSTALL);
-        } catch (RuntimeException e) { panel("无法打开系统安装界面，可手动覆盖安装签名一致的 APK"); }
+        });
     }
 }

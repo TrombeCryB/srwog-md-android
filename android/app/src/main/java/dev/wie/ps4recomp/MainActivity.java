@@ -304,7 +304,9 @@ public class MainActivity extends SDLActivity {
                     android.R.style.Theme_Material_Dialog_Alert)
                     .setTitle("图形初始化未完成")
                     .setMessage("已停止本次启动，游戏数据和存档保留。请发送报告以便排查。\n\n"
-                            + explanation + "\n\n关闭后长按游戏图标，选择「下载运行环境」检查兼容修复。")
+                            + explanation + (ReleaseFeed.enabled() ?
+                                    "\n\n关闭后长按游戏图标，选择「下载运行环境」检查兼容修复。" :
+                                    "\n\n关闭后长按游戏图标，选择「图形与启动」检查设备兼容性。"))
                     .setCancelable(false)
                     .setPositiveButton("反馈问题", null)
                     .setNegativeButton("关闭游戏", (d, which) -> closeStartup.countDown())

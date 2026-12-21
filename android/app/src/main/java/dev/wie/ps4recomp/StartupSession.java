@@ -29,7 +29,7 @@ final class StartupSession {
     String value(String key) { return prefs.getString(key, ""); }
     int failures() { return prefs.getInt("failures", 0); }
 
-    private String readWatchdog() {
+    private static String readWatchdog(File watchdog) {
         try (BufferedReader in = new BufferedReader(new FileReader(watchdog))) {
             String line = in.readLine();
             if (line != null && line.matches("track=(system|turnip) pending=[01]")) return line;
@@ -38,25 +38,29 @@ final class StartupSession {
     }
 
     private boolean sample() {
-        String line = readWatchdog();
+        return sample(prefs, watchdog);
+    }
+
+    static boolean sample(SharedPreferences prefs, File watchdog) {
+        if (!prefs.getBoolean("pending", false)) return false;
+        String line = readWatchdog(watchdog);
         if (line.isEmpty()) return false;
         String driver = line.split(" ")[0].substring(6);
         if (line.endsWith("=0")) {
-            stable(driver, "native");
+            stable(prefs, driver, "native");
             return true;
         }
-        if (!driver.equals(value("actual"))) {
+        if (!driver.equals(prefs.getString("actual",""))) {
             prefs.edit().putString("actual", driver).putString("stage", "渲染器初始化").commit();
         }
         return false;
     }
 
-    private void stable(String driver, String source) {
-        prefs.edit().remove("hotTrial").remove("hotPrevious").remove("trial").remove("previous").putBoolean("pending", false).putString("stable", driver)
+    private static void stable(SharedPreferences prefs, String driver, String source) {
+        NativeUpdates.confirm(prefs.edit()).putBoolean("pending", false).putString("stable", driver)
                 .putBoolean("safe", prefs.getBoolean("tryingSafe", false))
                 .putInt("failures", 0).remove("failed").putString("stage", "已通过启动检查")
                 .putString("actual", driver).putString("evidence", source).commit();
-        Log.i("GraphicsBoot", "Stable " + driver + " after 300 frames (" + source + ")");
     }
 
     // Only inspect our own renderer tag and PID. No raw logs go into the report.
@@ -88,7 +92,7 @@ final class StartupSession {
             if (++samples % 10 == 0 && samples <= 60 && !value("actual").isEmpty()) {
                 new Thread(() -> {
                     if (presentationEvidence()) main.post(() -> {
-                        if (prefs.getBoolean("pending", false)) stable(value("actual"), "present");
+                        if (prefs.getBoolean("pending", false)) stable(prefs, value("actual"), "present");
                     });
                 }, "PresentationCheck").start();
             }

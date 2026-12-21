@@ -8,7 +8,7 @@ import android.text.InputFilter;
 import android.widget.*;
 
 final class Feedback {
-    private static final String ISSUES = "https://github.com/TrombeCryB/srwog-md-android/issues/new";
+    private static final String ISSUES = BuildConfig.SRW_ISSUES_URL;
     static void open(android.app.Activity a, String report) {
         LinearLayout layout = new LinearLayout(a);
         layout.setOrientation(LinearLayout.VERTICAL);

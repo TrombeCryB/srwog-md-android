@@ -21,9 +21,19 @@ final class UpdateStore {
         } catch (Exception e) { throw new IllegalStateException(e); }
     }
 
+    UpdateStore(SharedPreferences prefs, String app, int code, String version) {
+        this.prefs = prefs;
+        this.app = app;
+        this.code = code;
+        this.version = version;
+    }
+
     ReleaseFeed get(String key) {
         String raw = prefs.getString(key, "");
-        if (!raw.isEmpty()) try { return new ReleaseFeed(raw, app); } catch (Exception ignored) {}
+        if (!raw.isEmpty()) try {
+            ReleaseFeed feed = new ReleaseFeed(raw, app);
+            if (feed.code > code || (feed.code == code && version.equals(feed.name))) return feed;
+        } catch (Exception ignored) {}
         return null;
     }
 
@@ -72,6 +82,8 @@ final class UpdateStore {
     }
 
     void accept(ReleaseFeed feed) throws Exception {
+        if (feed.code < code || (feed.code == code && (!feed.applies(code) || !version.equals(feed.name))))
+            throw new IOException("Wrong launcher version");
         ReleaseFeed last = get("latest");
         if (last != null && (feed.revision < last.revision || feed.code < last.code ||
                 (last.revision == feed.revision && !last.raw.equals(feed.raw)))) throw new IOException();

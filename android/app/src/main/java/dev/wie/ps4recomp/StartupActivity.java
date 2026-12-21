@@ -173,8 +173,8 @@ public final class StartupActivity extends Activity {
         try {
             android.content.pm.ShortcutManager shortcuts = getSystemService(android.content.pm.ShortcutManager.class);
             int capacity = shortcuts == null ? 0 : Math.min(4, shortcuts.getMaxShortcutCountPerActivity());
-            if (capacity > 0 && shortcuts.getDynamicShortcuts().size() < capacity) {
-                shortcuts.setDynamicShortcuts(java.util.Arrays.asList(
+            if (capacity > 0) {
+                java.util.List<android.content.pm.ShortcutInfo> menu = java.util.Arrays.asList(
                     new android.content.pm.ShortcutInfo.Builder(this, "runtime")
                         .setShortLabel("下载运行环境")
                         .setIcon(android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.stat_sys_download))
@@ -186,7 +186,7 @@ public final class StartupActivity extends Activity {
                         .setIntent(new Intent(this, StartupActivity.class).setAction(SETTINGS))
                         .build(),
                     new android.content.pm.ShortcutInfo.Builder(this, "updates")
-                        .setShortLabel("更新与反馈")
+                        .setShortLabel(ReleaseFeed.enabled() ? "更新与反馈" : "反馈问题")
                         .setIcon(android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_popup_sync))
                         .setIntent(new Intent(this, StartupActivity.class).setAction(UPDATES))
                         .build(),
@@ -194,7 +194,15 @@ public final class StartupActivity extends Activity {
                         .setShortLabel("图形与启动")
                         .setIcon(android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_menu_manage))
                         .setIntent(new Intent(this, StartupActivity.class).setAction(DIAGNOSTICS))
-                        .build()).subList(0,capacity));
+                        .build());
+                int start = ReleaseFeed.enabled() ? 0 : 1;
+                java.util.List<android.content.pm.ShortcutInfo> wanted =
+                        menu.subList(start,Math.min(start+capacity,menu.size()));
+                java.util.List<android.content.pm.ShortcutInfo> have = shortcuts.getDynamicShortcuts();
+                if (have.size()!=wanted.size() || !have.stream().allMatch(item ->
+                        wanted.stream().anyMatch(entry -> entry.getId().equals(item.getId())
+                                && entry.getShortLabel().equals(item.getShortLabel()))))
+                    shortcuts.setDynamicShortcuts(wanted);
             }
         } catch (RuntimeException ignored) { /* Some launchers lack shortcuts. */ }
         ScrollView scroll = new ScrollView(this);

@@ -48,17 +48,43 @@ if (localByogIcon && (!localIconSrc.isFile() || !localIconScript.isFile())) {
     )
 }
 
+// A source build never inherits a contributor's runtime signing authority.
+def channel = providers.gradleProperty('srwUpdateUrl').orElse('').get()
+def publicKey = providers.gradleProperty('srwUpdatePublicKey').orElse('').get()
+def issues = providers.gradleProperty('srwIssuesUrl')
+        .orElse('https://github.com/Audrey-cn/srwog-md-android/issues/new').get()
+if (channel.isEmpty() != publicKey.isEmpty()) {
+    throw new GradleException('Configure srwUpdateUrl and srwUpdatePublicKey together.')
+}
+for (String target : (channel ? [channel, issues] : [issues])) {
+    def parsed = new URI(target)
+    if (parsed.scheme != 'https' || !parsed.host || parsed.userInfo != null || parsed.fragment != null ||
+            parsed.query != null || parsed.toASCIIString() != target) {
+        throw new GradleException('Use a canonical HTTPS endpoint without credentials, query or fragment.')
+    }
+}
+if (publicKey) {
+    def spec = new java.security.spec.X509EncodedKeySpec(java.util.Base64.decoder.decode(publicKey))
+    def key = java.security.KeyFactory.getInstance('RSA').generatePublic(spec)
+    if (key.modulus.bitLength() < 2048) throw new GradleException('Use an RSA public key of at least 2048 bits.')
+}
+
 android {
+    buildFeatures { buildConfig true }
     namespace 'dev.wie.ps4recomp'
     compileSdk 35
     ndkVersion '28.2.13676358'
 
     defaultConfig {
         applicationId 'dev.wie.ps4recomp'
+        buildConfigField 'String', 'SRW_UPDATE_URL', groovy.json.JsonOutput.toJson(channel)
+        buildConfigField 'String', 'SRW_UPDATE_PUBLIC_KEY', groovy.json.JsonOutput.toJson(publicKey)
+        buildConfigField 'String', 'SRW_ISSUES_URL', groovy.json.JsonOutput.toJson(issues)
         if (providers.gradleProperty('srwTurnipUpgrade').orNull == 'true') {
             applicationIdSuffix '.turnip'
             versionNameSuffix '-turnip'
         }
+        if (ciJavaOnly) testInstrumentationRunner 'dev.wie.ps4recomp.LauncherCheck'
         minSdk 26
         targetSdk 34
         versionCode 15
@@ -135,6 +161,7 @@ android {
 
     buildTypes {
         debug {
+            if (ciJavaOnly) applicationIdSuffix '.launchertest'
             debuggable true
             jniDebuggable true
         }
