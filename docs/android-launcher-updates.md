@@ -84,3 +84,24 @@ python3 android/scripts/test_compat_runtime.py "$ABI/libmain.so" "$NDK_BIN"
 The feedback preview is editable. The GitHub button sends the form text in a browser URL and opens a prefilled issue. It can appear in browser history. Review the text and remove private information before opening it. GitHub sign-in and a final submission are required for a public post. Copy and Android sharing work without GitHub. No access token is embedded.
 
 Reports include device model, Android version, CPU flags, available GPU results, startup stages and recorded exit information. On Android 12 or later, if a matching native tombstone is available, the launcher extracts a limited list of module basenames and relative instruction offsets from the crashing thread. The raw trace, full paths, save files and game files are excluded. OS retention and vendor behavior may limit availability.
+
+## Reproducing the launcher checks
+
+Use JDK 17+, Android SDK platform 35 and NDK 28.2.13676358. From the repository root:
+
+```sh
+bash android/scripts/test_launcher_host.sh
+bash android/scripts/test_launcher_native.sh
+python3 -B -m unittest discover -s android/scripts -p 'test_release_apk.py'
+```
+
+The host runner checks the SHA-256 of JSON-java 20240303. Set `JSON_JAR` to a cached copy to run offline. It generates an ephemeral test key and synthetic metadata, APK bytes and module fixtures. The native runner exercises the production configuration reader and dense range manager, then cross-compiles both ARM64 Vulkan tests. Its intentional oversized request must fail. The gradual 32 MiB case must succeed within 63 MiB including retired buffers.
+
+For a disposable Android emulator, set `SDL3_SRC` to the pinned SDL 3.2.24 checkout. The runner refuses an existing test package, installs only the asset-free debug package and its instrumentation, and removes both on completion. Four separate processes test save export, import and restore, signed trial activation, a synthetic watchdog confirmation, a simulated startup failure, rollback and abandoned staging cleanup. The test never loads a synthetic library.
+
+```sh
+bash android/scripts/test_launcher_emulator.sh emulator-5554
+bash android/scripts/test_launcher_native.sh "$ARM64_DEVICE_SERIAL"
+```
+
+The Vulkan checks use real device allocations and synchronous test copies. Exit 77 indicates a missing capability. A successful isolated KHR buffer-address test on a pre-1.3 GPU does not establish game compatibility. Before publishing a runtime, test real presentation, FPS readings, pinch gestures, recovery and normal relaunch on supported hardware with local game data.
