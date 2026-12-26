@@ -29,6 +29,14 @@ final class TacticalInput {
     private final TapSequence taps;
     private final TwoFinger gesture;
     private boolean twoFingers;
+    private final Runnable renewZoom = new Runnable() {
+        public void run() {
+            if (held==TwoFinger.IN || held==TwoFinger.OUT) {
+                pad.set(held,true);
+                ui.postDelayed(this,32);
+            }
+        }
+    };
     private static final int NO_ACTION = -1, OPEN_WHEEL = -2;
     private int pending = NO_ACTION;
     private final Runnable singleTimeout = this::commitSingle;
@@ -86,6 +94,7 @@ final class TacticalInput {
     }
 
     private void releaseKey() {
+        ui.removeCallbacks(renewZoom);
         if (held != 0) pad.set(held, false);
         held = 0;
         if (horizontal != 0 || vertical != 0) ui.postDelayed(advance, 48);
@@ -99,7 +108,10 @@ final class TacticalInput {
         }
         held = mask;
         pad.set(mask, true);
-        ui.postDelayed(release, 68);
+        ui.removeCallbacks(renewZoom);
+        boolean zoom = mask==TwoFinger.IN || mask==TwoFinger.OUT;
+        if (zoom) ui.postDelayed(renewZoom,32);
+        ui.postDelayed(release, zoom ? 165 : 68);
     }
 
     private void step() {

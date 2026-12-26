@@ -253,7 +253,7 @@ public class MainActivity extends SDLActivity {
                 liveScene = nativeGetSceneState();
             } catch (Throwable ignored) {
             }
-            if (!savePicker.active() && autoSkipBattle && liveScene == SCENE_BATTLE_3D) {
+            if (reloadStarted<0 && !savePicker.active() && autoSkipBattle && liveScene == SCENE_BATTLE_3D) {
                 try {
                     android.util.Log.i("PS4RecompAndroid", "AUTO_SKIP_BATTLE pulse PAD_CROSS in SCENE_BATTLE_3D");
                     nativePulseButton(PAD_CROSS);
@@ -283,6 +283,39 @@ public class MainActivity extends SDLActivity {
 
     private StartupSession startup;
     private FrameMeter meter;
+    private TextView cancelKey;
+    private MapSaveNotice mapSave;
+    private long reloadStarted=-1;
+    private final Runnable reloadTick = new Runnable() {
+        public void run() {
+            if (reloadStarted<0) return;
+            int mask=QuickLoad.mask(SystemClock.uptimeMillis()-reloadStarted);
+            if (mask==0 || savePicker.active()) { stopReload(); return; }
+            nativeSetButton(mask,true);
+            mainHandler.postDelayed(this,30);
+        }
+    };
+
+    private void stopReload() {
+        if (reloadStarted<0) return;
+        reloadStarted=-1;
+        mainHandler.removeCallbacks(reloadTick);
+        nativeSetButton(QuickLoad.CHORD,false);
+    }
+
+    private void confirmReload() {
+        new android.app.AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("快捷读档？")
+            .setMessage("发送原版重启组合键并保持 OPTIONS。未保存的进度将丢失，是否继续？")
+            .setNegativeButton("取消",null)
+            .setPositiveButton("读档",(box,index)->{
+                if (savePicker.active() || isFinishing()) return;
+                cancelTacticalInput();
+                controller.clear();
+                reloadStarted=SystemClock.uptimeMillis();
+                reloadTick.run();
+            }).show();
+    }
     private final java.util.concurrent.CountDownLatch closeStartup =
             new java.util.concurrent.CountDownLatch(1);
 
@@ -408,6 +441,11 @@ public class MainActivity extends SDLActivity {
 
         loadAgedMechaSprites();
         buildNativeOverlay();
+        mapSave = new MapSaveNotice(this,mainHandler);
+        if (startup.prefs.getBoolean("startPad",false)) {
+            toggleVirtualPad();
+            updateCoachBar(false);
+        }
         // Keep the picker above both SDL and the gamepad-hidden touch overlay.
         savePicker = new SavePicker(this, () -> {
             cancelTacticalInput();
@@ -439,6 +477,8 @@ public class MainActivity extends SDLActivity {
     public void onPause() {
         startup.foreground(false);
         if (meter != null) meter.stop();
+        if (mapSave != null) mapSave.stop();
+        stopReload();
         if (controller != null) controller.clear();
         cancelTacticalInput();
         // A pending back press and auto-skip input belong to this foreground session.
@@ -453,6 +493,7 @@ public class MainActivity extends SDLActivity {
         super.onResume();
         startup.foreground(true);
         if (meter != null) meter.start();
+        if (mapSave != null) mapSave.start();
         if (overlayRoot == null) return;
         mainHandler.removeCallbacks(scenePollTask);
         mainHandler.post(scenePollTask);
@@ -467,6 +508,8 @@ public class MainActivity extends SDLActivity {
     public void onDestroy() {
         closeStartup.countDown();
         if (meter != null) meter.stop();
+        if (mapSave != null) mapSave.stop();
+        stopReload();
         if (controller != null) controller.close();
         cancelTacticalInput();
         mainHandler.removeCallbacksAndMessages(null);
@@ -717,8 +760,24 @@ public class MainActivity extends SDLActivity {
         skipBadgeLp.topMargin = dp(2);
         overlayRoot.addView(autoSkipBadgeView, skipBadgeLp);
 
-        if (startup.prefs.getBoolean("showFps", false))
-            meter = new FrameMeter(overlayRoot, mainHandler, startup.prefs);
+        cancelKey = new TextView(this);
+        cancelKey.setText("×  返回");
+        cancelKey.setTextSize(14);
+        cancelKey.setGravity(Gravity.CENTER);
+        cancelKey.setTextColor(0xffaceef7);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setCornerRadius(dp(22));
+        bg.setColor(0x99091625);
+        bg.setStroke(dp(1),0x7799deff);
+        cancelKey.setBackground(bg);
+        cancelKey.setOnClickListener(v -> {
+            cancelTacticalInput();
+            markGestureLearned(GESTURE_BACK);
+            nativePulseButton(PAD_CROSS);
+        });
+        FrameLayout.LayoutParams backLp = new FrameLayout.LayoutParams(dp(78),dp(44),Gravity.START|Gravity.CENTER_VERTICAL);
+        backLp.leftMargin=dp(8);
+        overlayRoot.addView(cancelKey,backLp);
         buildWorkshopBar();
 
         // The wheel stays above all other touch targets.
@@ -740,7 +799,11 @@ public class MainActivity extends SDLActivity {
         overlayRoot.addView(coachBar, coachLp);
         updateCoachBar(false);
 
-        addContentView(overlayRoot, new ViewGroup.LayoutParams(
+        FrameLayout layers = new FrameLayout(this);
+        layers.addView(overlayRoot);
+        if (startup.prefs.getBoolean("showFps", false))
+            meter = new FrameMeter(layers, mainHandler, startup.prefs);
+        addContentView(layers, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
@@ -967,6 +1030,8 @@ public class MainActivity extends SDLActivity {
 
     private void updateCoachBar(boolean radialOpen) {
         if (coachBar == null) return;
+        cancelKey.setVisibility(!radialOpen && !virtualPadEnabled && startup.prefs.getBoolean("touchBack",true)
+                ? View.VISIBLE : View.GONE);
         virtualPad.setWheelOpen(radialOpen && virtualPadEnabled);
         boolean showGauge = radialOpen && virtualPadEnabled && !gamepadAttached
                 && !radialView.confirmExit;
@@ -1476,7 +1541,7 @@ public class MainActivity extends SDLActivity {
         // 0: 2x/Smart Speed | 1: Skip Scene | 2: Global Command | 3: Unit Status | 4: Cycle Unit (L1/R1)
         // 5: Auto-Skip Battle (ON/OFF) | 6: Display Scale (Stretch -> Smart -> 16:9)
         // 7: Workshop | 8: Virtual controller
-        private static final int WING_COUNT = 9;
+        private static final int WING_COUNT = CommandPainter.WING_COUNT;
         private static final int VISIBLE_SLOTS = 5;
         private static final float MAX_SCROLL = (float) (WING_COUNT - VISIBLE_SLOTS);
         private final CommandPainter commands = new CommandPainter(dpf(1), sp(1));
@@ -1502,7 +1567,7 @@ public class MainActivity extends SDLActivity {
         private float openProgress = 0f; // 0 = closed, 1 = open
         private boolean opening = false;
 
-        // Rotary mechanical wheel scroll (0.0 = wings 0..4 visible, 3.0 = wings 3..7 visible).
+        // The wheel shows five adjacent commands at each detent.
         private float wheelScroll = 0f;
         private float downX = 0f, downY = 0f, downScroll = 0f;
         private boolean wheelDragging = false;
@@ -1741,6 +1806,10 @@ public class MainActivity extends SDLActivity {
                     return displayScaleMode == SCALE_SMART ? "畫面智能" : "畫面全屏";
                 case 7: return workshopBar.getVisibility() == View.VISIBLE ? "收起整備" : "整備操作";
                 case 8: return virtualPadEnabled ? "虛擬按鍵 開" : "虛擬按鍵 關";
+                case 9: return "快捷讀檔";
+                case 10: return "按鍵佈局";
+                case 11: return "操作指南";
+                case 12: return "返回啟動器";
                 default: throw new IllegalArgumentException("Unknown command");
             }
         }
@@ -2145,6 +2214,23 @@ public class MainActivity extends SDLActivity {
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     toggleVirtualPad();
                     return;
+                case 9:
+                    closeAllPanelsImmediate();
+                    confirmReload();
+                    return;
+                case 10:
+                    closeAllPanelsImmediate();
+                    new PadEditor(MainActivity.this).show(virtualPad::reload);
+                    return;
+                case 12:
+                    closeAllPanelsImmediate();
+                    startActivity(new android.content.Intent(MainActivity.this, StartupActivity.class)
+                            .setAction(StartupActivity.PAUSED));
+                    return;
+                case 11:
+                    closeAllPanelsImmediate();
+                    ControlsHelp.show(MainActivity.this);
+                    return;
                 case 7:
                     workshopBar.setVisibility(workshopBar.getVisibility() == View.VISIBLE
                             ? View.GONE : View.VISIBLE);
@@ -2191,6 +2277,7 @@ public class MainActivity extends SDLActivity {
      * Double-back backgrounds the task. Only explicit exit confirmation closes SDL.
      */
     private void handleSystemBack() {
+        if (reloadStarted>=0) { stopReload(); return; }
         if (savePicker != null && savePicker.active()) {
             savePicker.back();
             return;
@@ -2237,6 +2324,7 @@ public class MainActivity extends SDLActivity {
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
         if (savePicker != null && savePicker.active()) return super.dispatchTouchEvent(ev);
+        if (reloadStarted>=0) return true;
         int src = ev.getSource();
         int action = ev.getActionMasked();
 
@@ -2255,6 +2343,7 @@ public class MainActivity extends SDLActivity {
 
         boolean overHandle = isTouchInsideView(handleZone, ev.getRawX(), ev.getRawY());
         boolean overlayInteractive = (radialView != null && radialView.isShowingOrOpening())
+                || isTouchInsideView(cancelKey, ev.getRawX(), ev.getRawY())
                 || isTouchInsideView(workshopBar, ev.getRawX(), ev.getRawY())
                 || isTouchInsideView(speedBadgeView, ev.getRawX(), ev.getRawY())
                 || isTouchInsideView(autoSkipBadgeView, ev.getRawX(), ev.getRawY());
@@ -2327,6 +2416,7 @@ public class MainActivity extends SDLActivity {
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (savePicker != null && savePicker.active())
             return savePicker.key(event) || super.dispatchKeyEvent(event);
+        if (reloadStarted>=0 && event.getKeyCode()!=KeyEvent.KEYCODE_BACK) return true;
         if (controller != null && controller.key(event)) return true;
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
@@ -2343,6 +2433,7 @@ public class MainActivity extends SDLActivity {
             savePicker.motion(event);
             return true;
         }
+        if (reloadStarted>=0) return true;
         if (controller != null && controller.motion(event)) return true;
         return super.dispatchGenericMotionEvent(event);
     }

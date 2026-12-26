@@ -16,7 +16,7 @@ if hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest() != '3cf6cd
 PY
 cp="$out:$json:$ANDROID_HOME/platforms/android-35/android.jar"
 javac --release 17 -d "$out" -cp "$cp" -sourcepath android/app/src/main/java android/scripts/*Test.java
-for test in AndroidGamepad FloatingStick GameArchive PlayerTools SavePicker SaveReview StartupPolicy TapSequence TouchTarget VirtualPad UpdateLifecycle; do
+for test in AndroidGamepad Controls16 FloatingStick GameArchive PlayerTools SavePicker SaveReview StartupPolicy TapSequence TouchTarget VirtualPad UpdateLifecycle; do
     java -ea -cp "$cp" "dev.wie.ps4recomp.${test}Test"
     echo "$test passed"
 done

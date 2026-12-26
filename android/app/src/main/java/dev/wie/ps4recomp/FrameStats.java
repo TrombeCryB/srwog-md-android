@@ -5,7 +5,7 @@ import java.util.regex.Pattern;
 
 /** Only accept complete presentation windows emitted by this renderer. */
 final class FrameStats {
-    private static final Pattern WINDOW = Pattern.compile("\\[PRESENT\\] flip=\\d+ scene=(\\d+) mult=\\d+ rate=-?\\d+ frames=120 fps=([0-9]+\\.[0-9]+) interval_p95_ms=([0-9]+\\.[0-9]+) ");
+    private static final Pattern WINDOW = Pattern.compile("\\[PRESENT\\] flip=\\d+ scene=(\\d+) mult=\\d+ rate=-?\\d+ frames=[1-9]\\d* fps=([0-9]+\\.[0-9]+) interval_p95_ms=([0-9]+\\.[0-9]+) ");
     private static final Pattern TIMING = Pattern.compile(" (acquire|compose|submit|present|gpu_wait|queue_lock|driver_ms)=([0-9]+\\.[0-9]+)");
     static String[] parse(String line) {
         Matcher m = WINDOW.matcher(line);

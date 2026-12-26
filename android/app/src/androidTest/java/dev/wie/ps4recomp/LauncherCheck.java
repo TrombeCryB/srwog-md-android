@@ -4,6 +4,7 @@ import android.app.Instrumentation;
 import android.content.Context;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.MotionEvent;
 import java.io.*;
 import java.nio.file.Files;
 import java.nio.charset.StandardCharsets;
@@ -61,6 +62,69 @@ public final class LauncherCheck extends Instrumentation {
         saves.discard();
     }
 
+    // Exercise the app UID log reader and the main-thread badge using a synthetic sample.
+    private void frameMeter() {
+        android.widget.FrameLayout[] parent=new android.widget.FrameLayout[1];
+        FrameMeter[] meter=new FrameMeter[1];
+        runOnMainSync(()->{
+            parent[0]=new android.widget.FrameLayout(app);
+            meter[0]=new FrameMeter(parent[0],new android.os.Handler(app.getMainLooper()),store.prefs);
+            meter[0].start();
+        });
+        try {
+            for (int n=0; n<30; n++) {
+                Log.i("M1C_TRACE","[PRESENT] flip=640 scene=1 mult=1 rate=0 frames=120 fps=42.6 interval_p95_ms=26.8 avg_ms acquire=1.0 ");
+                android.os.SystemClock.sleep(100);
+                if (store.prefs.getString("frameWindow","").contains("42.6 FPS")) break;
+            }
+            runOnMainSync(()->check("42.6 FPS".contentEquals(
+                    ((android.widget.TextView)parent[0].getChildAt(0)).getText())));
+        } finally { runOnMainSync(meter[0]::stop); }
+    }
+
+    private static void touch(TacticalInput input,long start,int action,float spread) {
+        int count=(action==MotionEvent.ACTION_DOWN || action==MotionEvent.ACTION_UP)?1:2;
+        MotionEvent.PointerProperties[] props=new MotionEvent.PointerProperties[count];
+        MotionEvent.PointerCoords[] coords=new MotionEvent.PointerCoords[count];
+        for (int i=0;i<count;i++) {
+            props[i]=new MotionEvent.PointerProperties();
+            props[i].id=i;
+            props[i].toolType=MotionEvent.TOOL_TYPE_FINGER;
+            coords[i]=new MotionEvent.PointerCoords();
+            coords[i].x=600+(i==0?-1:1)*spread;
+            coords[i].y=400;
+        }
+        MotionEvent e=MotionEvent.obtain(start,android.os.SystemClock.uptimeMillis(),action,count,props,
+                coords,0,0,1,1,0,0,android.view.InputDevice.SOURCE_TOUCHSCREEN,0);
+        try { check(input.dispatch(e,true,false,2)); }
+        finally { e.recycle(); }
+    }
+
+    private void pinch() throws Exception {
+        for (int direction : new int[]{1,-1}) {
+            java.util.concurrent.CountDownLatch released=new java.util.concurrent.CountDownLatch(1);
+            java.util.List<Integer> events=new java.util.concurrent.CopyOnWriteArrayList<>();
+            runOnMainSync(()->{
+                TacticalInput input=new TacticalInput(new android.view.SurfaceView(app),
+                        new android.os.Handler(app.getMainLooper()),(mask,down)->{
+                            events.add(down ? mask : -mask);
+                            if (!down) released.countDown();
+                        },(x,y)->{},()->false);
+                long t=android.os.SystemClock.uptimeMillis();
+                touch(input,t,MotionEvent.ACTION_DOWN,200);
+                int second=1<<MotionEvent.ACTION_POINTER_INDEX_SHIFT;
+                touch(input,t,MotionEvent.ACTION_POINTER_DOWN|second,200);
+                touch(input,t,MotionEvent.ACTION_MOVE,200+direction*100);
+                touch(input,t,MotionEvent.ACTION_POINTER_UP|second,200+direction*100);
+                touch(input,t,MotionEvent.ACTION_UP,200);
+            });
+            check(released.await(2,java.util.concurrent.TimeUnit.SECONDS));
+            int key=direction>0 ? VirtualPad.R2 : VirtualPad.L2;
+            check(events.size()>=3 && events.get(events.size()-1)==-key);
+            for (int i=0;i<events.size()-1;i++) check(events.get(i)==key);
+        }
+    }
+
     private void runPhase() throws Exception {
         app = getTargetContext();
         check("dev.wie.ps4recomp.launchertest".equals(app.getPackageName()));
@@ -76,6 +140,8 @@ public final class LauncherCheck extends Instrumentation {
         File nativeRoot = new File(app.getNoBackupFilesDir(),"native-updates");
         switch (phase) {
             case "trial":
+                pinch();
+                frameMeter();
                 saves();
                 stage(7,true);
                 check(updates.resolve(false,false).isFile());
@@ -86,7 +152,7 @@ public final class LauncherCheck extends Instrumentation {
                 break;
             case "confirm":
                 check(!store.prefs.getBoolean("hotTrial",false) && "system".equals(session.value("stable")));
-                check(updates.resolve(true,false).getParentFile().getName().equals("v15-7"));
+                check(updates.resolve(true,false).getParentFile().getName().equals("v16-7"));
                 stage(8,true);
                 session.prepare(new StartupPolicy.Plan("system",false));
                 check(!"1".equals(System.getenv("PS4RT_COMPAT")));
@@ -94,12 +160,12 @@ public final class LauncherCheck extends Instrumentation {
                 session.vulkan("synthetic startup failure",true);
                 break;
             case "rollback":
-                check(updates.resolve(false,false).getParentFile().getName().equals("v15-7"));
+                check(updates.resolve(false,false).getParentFile().getName().equals("v16-7"));
                 check(store.prefs.getInt("hotFailed",0)==8);
                 check(stage(9,false).isDirectory());
                 break;
             case "cleanup":
-                check(Arrays.equals(nativeRoot.list(), new String[]{"v15-7"}));
+                check(Arrays.equals(nativeRoot.list(), new String[]{"v16-7"}));
                 check(updates.resolve(true,false).isFile());
                 break;
             default: throw new AssertionError("Unknown phase");

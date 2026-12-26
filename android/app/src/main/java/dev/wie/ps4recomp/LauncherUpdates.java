@@ -28,6 +28,7 @@ final class LauncherUpdates {
     LauncherUpdates(StartupActivity a) { this.a = a; store = new UpdateStore(a); modules = new NativeUpdates(a); }
 
     // Leave cleanup continuations queued. The invalid epoch prevents UI or slot changes.
+    void cancelPending() { epoch++; }
     void close() { closed = true; epoch++; network.shutdown(); }
     private boolean current(int token) { return !closed && token == epoch && !a.isFinishing(); }
 
@@ -50,33 +51,22 @@ final class LauncherUpdates {
         a.label(heading, 23, Color.WHITE);
     }
 
-    // On the first normal launch of an upgrade, show the environment next
-    // to Play. Subsequent launches keep the direct path into the game.
     private void normalStart() {
-        if (store.prefs.getInt("welcomeCode", 0) == store.code || StartupSession.running) {
-            a.begin();
-            return;
-        }
-        store.prefs.edit().putInt("welcomeCode", store.code).apply();
-        if (!GameArchive.ready(GameLocation.current(a)) || store.prefs.getInt("failures", 0) > 0) {
-            a.begin();
-            return;
-        }
-        title("游戏数据已就绪");
-        a.label(modules.status(), 16, 0xff81e4f4);
-        a.label("可直接启动游戏。遇到闪退时，请检查运行环境更新。", 14, 0xffd8eeff);
-        a.button(a.row(), "启动游戏", true, v -> a.begin());
-        runtimeEntry(false);
-        a.tools.buttons();
-        a.button(a.row(), "更新与反馈", false, v -> panel(""));
+        if (StartupSession.running || store.prefs.getInt("failures",0)>0
+                || store.prefs.getBoolean("directStart", false)) a.begin();
+        else a.returnToLauncher();
     }
 
     void runtimeEntry(boolean primary) {
+        if (ReleaseFeed.enabled()) runtimeEntry(a.row(),primary);
+    }
+
+    void runtimeEntry(LinearLayout row, boolean primary) {
         if (!ReleaseFeed.enabled()) return;
         ReleaseFeed cached = store.get("latest");
         boolean ready = modules.available(cached);
         String text = ready ? "下载运行环境 · 第 " + cached.bundle.revision + " 版" : "下载运行环境";
-        a.button(a.row(), text, primary || ready, v -> {
+        a.button(row, text, primary || ready, v -> {
             if (a.canUpdate()) runtime();
         });
     }
@@ -100,7 +90,7 @@ final class LauncherUpdates {
                 + (bad > 0 ? "  ·  第 " + bad + " 版启动失败，已回退" : ""), 15, 0xffd8eeff);
         a.label(modules.status(), 14, 0xff81e4f4);
         if (!message.isEmpty()) a.label(message, 15, 0xffffcf81);
-        if (readyToPlay) a.button(a.row(), "返回启动页", true, v -> a.begin());
+        if (readyToPlay) a.button(a.row(), "返回启动页", true, v -> a.returnToLauncher());
         else if (!StartupSession.running) runtimeEntry(true);
         LinearLayout line = a.row();
         if (ReleaseFeed.enabled()) {
@@ -126,7 +116,7 @@ final class LauncherUpdates {
             panel("");
         });
         a.button(line, "反馈问题", false, v -> a.feedback());
-        if (!readyToPlay) a.button(a.row(), "返回启动页", false, v -> a.begin());
+        if (!readyToPlay) a.button(a.row(), "返回启动页", false, v -> a.returnToLauncher());
         if (ReleaseFeed.enabled()) a.label("热更新在下次启动生效，保留游戏数据和存档", 13, 0xff8fadc3);
     }
 
@@ -172,7 +162,7 @@ final class LauncherUpdates {
         }
         if (!manual) store.prefs.edit().putLong("lastAttempt", System.currentTimeMillis()).apply();
         a.button(a.row(), manual ? "取消" : "跳过检查", false, v -> {
-            if (manual) panel(""); else { epoch++; a.begin(); }
+            if (manual) panel(""); else { epoch++; normalStart(); }
         });
         if (!manual) ui.postDelayed(() -> {
             if (current(token)) { epoch++; decide(false, ""); }
@@ -246,7 +236,7 @@ final class LauncherUpdates {
         }
         a.button(a.row(), "稍后更新", false, v -> {
             store.prefs.edit().putInt("hotLater", bundle.revision).apply();
-            a.begin();
+            normalStart();
         });
     }
 
@@ -308,7 +298,7 @@ final class LauncherUpdates {
         }
         a.button(a.row(), "稍后更新", false, v -> {
             store.prefs.edit().putInt("later", f.code).apply();
-            a.begin();
+            normalStart();
         });
         a.button(a.row(), "反馈问题", false, v -> a.feedback());
     }

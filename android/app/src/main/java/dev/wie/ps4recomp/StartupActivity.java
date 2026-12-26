@@ -15,6 +15,7 @@ import java.util.concurrent.ExecutorService;
 
 /** Launcher and independent recovery UI. No SDL or renderer initialization until launch(). */
 public final class StartupActivity extends Activity {
+    static final String PAUSED = "dev.wie.ps4recomp.PAUSED";
     private final Handler ui = new Handler(Looper.getMainLooper());
     final ExecutorService worker = Executors.newSingleThreadExecutor();
     private StartupSession session;
@@ -68,6 +69,7 @@ public final class StartupActivity extends Activity {
         archiveSize = Long.parseLong(fields[1]);
         if (gameRoot == null) { showImport("无法访问应用存储，请检查设备空间后重试"); return; }
         if (needsData()) {
+            column.removeAllViews();
             busy = true;
             label("正在检查游戏数据…", 18, 0xffd8eeff);
             worker.execute(() -> {
@@ -86,14 +88,13 @@ public final class StartupActivity extends Activity {
         column.removeAllViews();
         label("月之民   /   首次安装", 14, 0xff81e4f4);
         label("导入游戏数据", 26, Color.WHITE).setTypeface(Typeface.DEFAULT_BOLD);
-        updates.runtimeEntry(false);
-        tools.buttons();
         if (archiveHash == null) {
             label("此版本需手动传输游戏数据。请将 guest_image.bin 和 app0 目录放到以下位置，再重新检查。", 16, 0xffd8eeff);
             label(gameRoot == null ? "应用存储不可用" : gameRoot.getAbsolutePath(), 14, 0xff81e4f4);
             label("请保留 app0/sce_sys/param.sfo 原文件，否则无法识别对应的存档目录。", 14, 0xffffcf81);
             button(row(), "重新检查", true, v -> begin());
             tools.locationButton();
+            button(row(),"返回首页",false,v->returnToLauncher());
             actions();
             return;
         }
@@ -108,6 +109,8 @@ public final class StartupActivity extends Activity {
             catch (ActivityNotFoundException e) { showImport("未找到系统文件选择器"); }
         });
         tools.locationButton();
+        button(row(),"返回首页",false,v->returnToLauncher());
+        updates.runtimeEntry(false);
         actions();
     }
 
@@ -143,8 +146,14 @@ public final class StartupActivity extends Activity {
                 error = "检测到已有的不完整数据。为防止覆盖，请先备份并检查原数据目录。";
             } catch (GameArchive.NoSpace e) {
                 error = "空间不足，请腾出至少 8 GB 后重试";
-            } catch (GameArchive.BadData | java.util.zip.ZipException | EOFException e) {
-                error = "数据包不匹配或已损坏，请选择同一安装包内的 GameData.zip";
+            } catch (GameArchive.CorruptEntry e) {
+                error = "文件校验失败  ·  "+e.name+"。请检查本地文件是否完整。";
+            } catch (GameArchive.Mismatch e) {
+                error = "数据包大小或校验值与本版不符，请选择配套的 GameData.zip。";
+            } catch (EOFException e) {
+                error = "读取提前结束，请先把完整的 GameData.zip 下载到手机本地再导入。";
+            } catch (GameArchive.BadData e) {
+                error = "数据结构不匹配，请解压外层安装包，选择里面未改动的 GameData.zip。";
             } catch (IOException | RuntimeException e) {
                 error = "无法读取或写入数据，请检查文件和剩余空间后重试";
             }
@@ -164,11 +173,12 @@ public final class StartupActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         session = new StartupSession(this);
+        boolean paused = StartupSession.running && PAUSED.equals(getIntent().getAction());
         boolean updateMenu = UPDATES.equals(getIntent().getAction());
         boolean runtimeMenu = RUNTIME.equals(getIntent().getAction());
         boolean settings = SETTINGS.equals(getIntent().getAction());
         manual = settings || runtimeMenu || updateMenu || DIAGNOSTICS.equals(getIntent().getAction());
-        if (StartupSession.running && !manual) { enterGame(); return; }
+        if (StartupSession.running && !manual && !paused) { enterGame(); return; }
         session.reconcile();
         try {
             android.content.pm.ShortcutManager shortcuts = getSystemService(android.content.pm.ShortcutManager.class);
@@ -211,13 +221,26 @@ public final class StartupActivity extends Activity {
         column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setGravity(Gravity.CENTER);
-        column.setPadding(dp(20), dp(18), dp(20), dp(18));
+        column.setPadding(dp(20), dp(8), dp(20), dp(8));
         scroll.addView(column);
         setContentView(scroll);
         updates = new LauncherUpdates(this);
         tools = new PlayerTools(this, session.prefs);
         if (PlayerTools.busy()) { label("正在处理存档，请稍后重新打开", 16, Color.WHITE); return; }
-        if (settings) tools.home("");
+        if (paused) {
+            label("月之民  ·  游戏暂停",24,Color.WHITE);
+            label("更改运行环境或导入存档前，请先保存并退出游戏。",14,0xffaccade);
+            button(row(),"继续游戏",true,v -> finish());
+            button(row(),"操作指南",false,v -> ControlsHelp.show(this));
+            button(row(),"反馈问题",false,v -> feedback());
+            CheckBox direct=new CheckBox(this);
+            direct.setTextColor(Color.WHITE);
+            direct.setText("下次启动直接进入游戏");
+            direct.setChecked(session.prefs.getBoolean("directStart",false));
+            direct.setOnCheckedChangeListener((v,checked)->session.prefs.edit().putBoolean("directStart",checked).apply());
+            column.addView(direct);
+        }
+        else if (settings) tools.home("");
         else updates.start(manual, updateMenu, runtimeMenu);
     }
 
@@ -323,7 +346,61 @@ public final class StartupActivity extends Activity {
         status = label("存档和游戏数据不会被清理", 13, 0xff8fadc3);
     }
 
-    void returnToLauncher() { manual = true; begin(); }
+    private View homeMarker;
+
+    void returnToLauncher() {
+        if (!canUpdate()) return;
+        manual = false;
+        column.removeAllViews();
+        homeMarker = null;
+        boolean ready = GameArchive.ready(GameLocation.current(this));
+        label("超级机器人大战 OG   /   月之民", 22, Color.WHITE).setTypeface(Typeface.DEFAULT_BOLD);
+        label("v" + BuildConfig.VERSION_NAME + "    ·    " + (ready ? "游戏数据已就绪" : "尚未导入游戏数据"),
+                13, 0xff81e4f4);
+        LinearLayout start = row();
+        homeMarker = start;
+        button(start,ready ? "开始游戏" : "导入游戏数据",true,v -> begin());
+        button(start,"操作指南",false,v -> ControlsHelp.show(this));
+        tools.buttons();
+        LinearLayout control = row();
+        button(control, "操作设置", false, v -> controls());
+        button(control, "资金修改器", false, v -> tools.funds());
+        LinearLayout support = row();
+        button(support,"图形与启动",false,v -> { manual=true; begin(); });
+        button(support,"更新与反馈",false,v -> updates.panel(""));
+        LinearLayout data = row();
+        updates.runtimeEntry(data,false);
+        tools.locationButton(data);
+        CheckBox auto = new CheckBox(this);
+        auto.setText("下次启动直接进入游戏");
+        auto.setTextColor(0xffd8eeff);
+        auto.setChecked(session.prefs.getBoolean("directStart",false));
+        auto.setOnCheckedChangeListener((v,checked) ->
+                session.prefs.edit().putBoolean("directStart",checked).apply());
+        LinearLayout options=new LinearLayout(this);
+        options.setGravity(Gravity.CENTER);
+        options.addView(auto);
+        column.addView(options);
+        ((ScrollView)column.getParent()).scrollTo(0,0);
+    }
+
+    private void controls() {
+        column.removeAllViews();
+        label("操作设置",22,Color.WHITE);
+        label("从屏幕右侧向内滑动打开轮盘，可随时切换输入模式。",14,0xffaccade);
+        boolean cancel = session.prefs.getBoolean("touchBack",true);
+        boolean virtual = session.prefs.getBoolean("startPad",false);
+        button(row(),"启动时使用  ·  "+(virtual?"虚拟按键":"原生触摸"),false,v -> {
+            session.prefs.edit().putBoolean("startPad",!virtual).apply();
+            controls();
+        });
+        button(row(),"原生触摸返回键  ·  "+(cancel?"开":"关"),false,v -> {
+            session.prefs.edit().putBoolean("touchBack",!cancel).apply();
+            controls();
+        });
+        button(row(),"编辑虚拟按键布局",true,v -> new PadEditor(this).show(()->{}));
+        button(row(),"返回首页",false,v -> returnToLauncher());
+    }
 
     boolean canUpdate() { return !PlayerTools.busy() && !busy && !bound && !StartupSession.running; }
 
@@ -409,7 +486,7 @@ public final class StartupActivity extends Activity {
         LinearLayout line = new LinearLayout(this);
         line.setGravity(Gravity.CENTER);
         column.addView(line, new LinearLayout.LayoutParams(Math.min(dp(540),
-                getResources().getDisplayMetrics().widthPixels - dp(44)), dp(56)));
+                getResources().getDisplayMetrics().widthPixels - dp(44)), dp(52)));
         return line;
     }
 
@@ -432,7 +509,12 @@ public final class StartupActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (tools == null || !tools.back()) super.onBackPressed();
+        if (tools != null && tools.back()) return;
+        if ((homeMarker==null || homeMarker.getParent()==null) && canUpdate() && tools!=null) {
+            updates.cancelPending();
+            returnToLauncher();
+        }
+        else super.onBackPressed();
     }
 
     @Override protected void onDestroy() {

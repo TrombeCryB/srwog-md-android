@@ -21,9 +21,15 @@ final class VirtualPadView extends View {
     VirtualPadView(Context context, AndroidGamepad.Sink sink) {
         super(context);
         this.sink = sink;
+        reload();
         painter = new Painter(getResources().getDisplayMetrics().density);
         setVisibility(GONE);
         setFocusable(false);
+    }
+
+    void reload() {
+        pad.restore(getContext().getSharedPreferences("graphics_boot", 0).getString("padLayout", ""));
+        invalidate();
     }
 
     void setWheelOpen(boolean open) {
@@ -99,6 +105,7 @@ final class VirtualPadView extends View {
         private int staticW, staticH;
         private boolean staticWheelOpen;
         private boolean staticValid;
+        private int revision;
 
         Painter(float density) {
             renderScale = HudPlate.renderScale(density);
@@ -143,7 +150,8 @@ final class VirtualPadView extends View {
                 staticH = bh;
                 staticValid = false;
             }
-            if (staticValid && staticWheelOpen == wheelOpen) return;
+            if (staticValid && staticWheelOpen == wheelOpen && revision == pad.revision) return;
+            revision = pad.revision;
             staticValid = true;
             staticWheelOpen = wheelOpen;
             staticLayer.eraseColor(0);
@@ -151,9 +159,10 @@ final class VirtualPadView extends View {
             off.scale(bw / (float) w, bh / (float) h);
             off.scale(pad.unit, pad.unit);
             for (int key : CONTROLS) {
-                if (wheelOpen && pad.x(key) > pad.x(OPTIONS)) continue;
+                if (!pad.visible(key) || (wheelOpen && pad.x(key) > w/(2*pad.unit))) continue;
                 off.save();
                 off.translate(pad.x(key), pad.y(key));
+                off.scale(pad.scale(key), pad.scale(key));
                 switch (key) {
                     case PAD: dpad(off, 0); break;
                     case LS: stick(off, 0, 0); break;
@@ -180,10 +189,11 @@ final class VirtualPadView extends View {
             c.save();
             c.scale(pad.unit, pad.unit);
             for (int key : CONTROLS) {
-                if (wheelOpen && pad.x(key) > pad.x(OPTIONS)) continue;
+                if (!pad.visible(key) || (wheelOpen && pad.x(key) > w/(2*pad.unit))) continue;
                 if (!active(pad, key)) continue;
                 c.save();
                 c.translate(pad.x(key), pad.y(key));
+                c.scale(pad.scale(key), pad.scale(key));
                 switch (key) {
                     case PAD: dpad(c, pad.buttons); break;
                     case LS: stick(c, pad.lx, pad.ly); break;

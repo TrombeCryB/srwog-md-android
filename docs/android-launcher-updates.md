@@ -1,10 +1,18 @@
-# Android launcher 1.5.0
+# Android launcher 1.6.0
 
 ## Updating an existing local build
 
 Install a higher version code with the same package and signing certificate. Do not uninstall or clear storage. The installer keeps the existing app directories. The launcher checks for the existing game files before requesting an archive. A 1.2.0 user needs one manual upgrade to get the updater.
 
-On builds with a configured channel, use 下载运行环境 on the first upgrade screen, the game data import screen, the graphics recovery screen or the update panel. Launchers that support shortcuts also show it when the icon is long-pressed. A matching cached update opens directly. Otherwise the launcher checks the signed feed. Choose 离线导入清单 for offline use, then select the matching ZIP. The upgrade screen appears once per version for existing installations with game data. A notification about a newer APK can be deferred. The automatic check runs before normal import, GPU probing and SDL initialization, at most once per six hours. It has a 1.6 second foreground budget. A slow response can be staged for the next launch. Automatic checking can be disabled. No report is sent by this check.
+On builds with a configured channel, use 下载运行环境 on the home screen, the game data import screen, the graphics recovery screen or the update panel. Launchers that support shortcuts also show it when the icon is long-pressed. A matching cached update opens directly. Otherwise the launcher checks the signed feed. Choose 离线导入清单 for offline use, then select the matching ZIP. The home screen appears by default. Direct start is opt-in. Recovery still takes priority after failed launches. A notification about a newer APK can be deferred. The automatic check runs before normal import, GPU probing and SDL initialization, at most once per six hours. It has a 1.6 second foreground budget. A slow response can be staged for the next launch. Automatic checking can be disabled. No report is sent by this check.
+
+## Controls and saves in 1.6
+
+Open the layout editor from input settings or the right-side wheel. Drag a key to move it, change its size from 60% to 160%, or hide it. Use the selector to recover hidden keys. Save publishes the layout; cancel discards changes. The wheel controls global opacity. Direct touch has an optional Cancel button. The wheel also opens help and a session menu that can resume the game without enabling save import while the runtime is active.
+
+Quick Load requires confirmation. It holds L1, R1 and OPTIONS for 250 ms and keeps OPTIONS pressed for the rest of a 4.5 second window. Back, suspension and the native save picker interrupt the sequence. This sends controller input only. Check the title transition and actual loaded turn on hardware. A mid-battle save notification requires a changed MAPDATA.SAV timestamp, stable across two samples, a MAPC header and a populated system slot. It does not guarantee that the game will accept the save.
+
+The funds tool supports matching CUSA04712 scenario slots only. Export all saves before editing. It checks both balance fields and the two metadata descriptions, edits a staged copy and rechecks the reviewed slot before swapping directories. A successful edit rotates the same single backup used for imports. Restore it from save management. PS3 conversion, live experience multipliers and item edits are outside this implementation.
 
 ## Player settings
 
@@ -43,7 +51,7 @@ python3 android/scripts/sign_launcher_update.py "$APK" "$OUT/update.json" \
 
 ## Signed native snapshots
 
-1.5.0 (code 15) bundles runtime revision 6, including the ARM64 alignment fix. 1.4.0 (code 13) originally bundled revision 1. A signed manifest can include a native snapshot for exactly that launcher version and arm64-v8a. Set NativeUpdates.BASELINE to the revision packaged with that launcher. An identical baseline is never downloaded automatically. Older launchers ignore the extra manifest field and can still offer the newer APK.
+1.6.0 (code 16) and 1.5.0 (code 15) bundle runtime revision 6, including the ARM64 alignment fix. 1.4.0 (code 13) originally bundled revision 1. A signed manifest can include a native snapshot for exactly that launcher version and arm64-v8a. Set NativeUpdates.BASELINE to the revision packaged with that launcher. An identical baseline is never downloaded automatically. Older launchers ignore the extra manifest field and can still offer the newer APK.
 
 For a compatible fix, keep the base APK and its version code, package a complete set of the three ARM64 libraries, and increment both revision counters. For a settings-only change, increment only the manifest revision and retain the same snapshot metadata so users who missed it can still update. Use immutable HTTPS asset URLs. Example for a future release, using a fresh output directory and a verified matching launcher:
 
@@ -51,7 +59,7 @@ For a compatible fix, keep the base APK and its version code, package a complete
 python3 android/scripts/sign_launcher_update.py "$APK" "$OUT/update.json" \
   --channel "$CHANNEL" --public-key "$PUBLIC_KEY" --package "$PACKAGE" \
   --tools "$ANDROID_HOME/build-tools/35.0.0" --key "$UPDATE_KEY" \
-  --revision "$FEED_REV" --min-code 15 --max-code 15 --notes "$NOTES" \
+  --revision "$FEED_REV" --min-code 16 --max-code 16 --notes "$NOTES" \
   --url "$BASE_APK_URL" --native-dir "$ABI" --bundle "$OUT/native.zip" \
   --bundle-revision "$NATIVE_REV" --bundle-url "$NATIVE_URL"
 ```

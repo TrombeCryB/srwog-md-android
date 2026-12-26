@@ -54,6 +54,14 @@ public final class GameArchiveTest {
         Files.write(save, new byte[]{9});
         byte[] valid = archive("app0/overlay/@Zh/tree.png");
         String sha = hash(valid);
+        byte[] extra=java.nio.ByteBuffer.allocate(20).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                .putShort((short)1).putShort((short)16).putLong(2100000000L).putLong(2100000000L).array();
+        require(GameArchive.storedZip64(extra,20)==2100000000L);
+        extra[12]++;
+        try { GameArchive.storedZip64(extra,20); throw new AssertionError(); }
+        catch(GameArchive.BadData expected) {}
+        try { GameArchive.storedZip64(extra,19); throw new AssertionError(); }
+        catch(GameArchive.BadData expected) {}
         try {
             for (byte[] bad : new byte[][] {archive("app0/../saves/map.sav"),
                     archive("saves/map.sav"), Arrays.copyOf(valid, valid.length - 1),
@@ -62,7 +70,15 @@ public final class GameArchiveTest {
                 catch (IOException expected) { require(!GameArchive.ready(root)); }
                 require(!tmp.resolve(".srw-import-1").toFile().exists());
             }
-            install(root, valid, sha);
+            byte[] broken=valid.clone();
+            broken[30+"guest_image.bin".length()]^=1;
+            try { install(root,broken,sha); throw new AssertionError(); }
+            catch (GameArchive.CorruptEntry e) { require("guest_image.bin".equals(e.name)); }
+            InputStream shortReads=new ByteArrayInputStream(valid) {
+                public int available() { return 0; }
+                public int read(byte[] b,int off,int n) { return super.read(b,off,Math.min(n,7)); }
+            };
+            GameArchive.install(shortReads,root,sha,valid.length,n->{});
             require(GameArchive.ready(root));
             try { install(root, valid, sha); throw new AssertionError(); }
             catch (GameArchive.ExistingData expected) {}

@@ -28,13 +28,14 @@ final class FrameMeter {
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2,-2, Gravity.TOP | Gravity.START);
         lp.setMargins(pad*2,pad,0,0);
         parent.addView(badge, lp);
-        stale = () -> badge.setText("— FPS");
+        stale = () -> badge.setText("FPS 暂无采样");
     }
 
     void start() {
         stop();
         int token = epoch;
-        stale.run();
+        badge.setText("FPS 采样中");
+        ui.postDelayed(stale,15000);
         new Thread(() -> {
             Process p = null;
             try {
@@ -62,7 +63,7 @@ final class FrameMeter {
                 // A restricted device must not report display refresh as game FPS.
             } finally {
                 if (p != null) p.destroy();
-                ui.post(() -> { if (token == epoch) badge.setText("FPS 不可用"); });
+                ui.post(() -> { if (token == epoch) { ui.removeCallbacks(stale); badge.setText("FPS 不可用"); } });
             }
         }, "GameFrameMeter").start();
     }

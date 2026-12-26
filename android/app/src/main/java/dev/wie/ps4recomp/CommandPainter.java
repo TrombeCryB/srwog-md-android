@@ -31,7 +31,8 @@ final class CommandPainter {
     private final HudPlate.Chrome iceChrome = new HudPlate.Chrome();
     private final HudPlate.Chrome cyanChrome = new HudPlate.Chrome();
     private final HudPlate.Chrome goldChrome = new HudPlate.Chrome();
-    private final WingCard[] wingCards = new WingCard[9];
+    static final int WING_COUNT = 13;
+    private final WingCard[] wingCards = new WingCard[WING_COUNT];
     private final float density;
     private final float fontScale;
     private final float renderScale;
@@ -162,12 +163,14 @@ final class CommandPainter {
                 if (index != 0) c.drawLine(10, -7, 10, 7, ink);
                 if (index == 5) c.drawLine(-8, 10, 8, 10, ink);
                 break;
+            case 12: // Launcher
             case 2: // Command list
                 for (int y = -6; y <= 6; y += 6) {
                     c.drawPoint(-8, y, ink);
                     c.drawLine(-3, y, 8, y, ink);
                 }
                 break;
+            case 11: // Help
             case 3: // Unit details
                 c.drawCircle(0, 0, 9, ink);
                 c.drawPoint(0, -4, ink);
@@ -181,6 +184,11 @@ final class CommandPainter {
                 glyph.lineTo(9, 0);
                 glyph.lineTo(4, 5);
                 break;
+            case 9: // Reload
+                c.drawArc(-8,-8,8,8,210,270,false,ink);
+                glyph.moveTo(-8,-10); glyph.lineTo(-8,-3); glyph.lineTo(-1,-3);
+                break;
+            case 10: // Layout
             case 8: // Controller
                 c.drawRoundRect(-10, -6, 10, 6, 4, 4, ink);
                 c.drawLine(-7, 0, -2, 0, ink);

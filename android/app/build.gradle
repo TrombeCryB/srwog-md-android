@@ -87,8 +87,8 @@ android {
         if (ciJavaOnly) testInstrumentationRunner 'dev.wie.ps4recomp.LauncherCheck'
         minSdk 26
         targetSdk 34
-        versionCode 15
-        versionName '1.5.0'
+        versionCode 16
+        versionName '1.6.0'
         def archivePair = providers.gradleProperty('srwLocalGameArchive').orElse('').get()
         if (archivePair && !(archivePair ==~ /[0-9a-f]{64} [1-9][0-9]{0,10}/)) {
             throw new GradleException('Expected the SHA-256 and byte count from pack_local_data.py')

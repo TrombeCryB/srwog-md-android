@@ -2,7 +2,7 @@ package dev.wie.ps4recomp;
 
 import java.util.Arrays;
 
-/** Fixed landscape controls. Drawing and hit tests share the same coordinates. */
+/** Editable landscape controls. Drawing and hit tests share the same coordinates. */
 final class VirtualPad {
     static final int OPTIONS = 8, UP = 16, RIGHT = 32, DOWN = 64, LEFT = 128;
     static final int L2 = 0x100, R2 = 0x200, L1 = 0x400, R1 = 0x800;
@@ -12,7 +12,7 @@ final class VirtualPad {
     static final float FACE_STEP = 55, STICK_TRAVEL = 36;
     private final int[] owners = new int[32];
     private final int[] masks = new int[32];
-    private float width, height, side, top, stickY, center;
+    private float dp, width, height, side, top, stickY, center;
     float unit;
     float lx, ly, rx, ry;
     int buttons;
@@ -23,7 +23,7 @@ final class VirtualPad {
         unit = Math.max(.1f, Math.min(density * 1.15f, Math.min((w - 144 * density) / 620f, h / 390f)));
         width = w / unit;
         height = h / unit;
-        float dp = density / unit;
+        dp = density / unit;
         side = Math.max(136, 72 * dp + 92);
         // Keep the top status badges and the optional bottom toolbar usable.
         float bottom = height - 56 * dp;
@@ -32,7 +32,7 @@ final class VirtualPad {
         top = Math.max(height * .19f, 52 * dp + 28);
     }
 
-    float x(int control) {
+    private float defaultX(int control) {
         switch (control) {
             case PAD: return side;
             case LS: return side + 147;
@@ -48,7 +48,7 @@ final class VirtualPad {
         }
     }
 
-    float y(int control) {
+    private float defaultY(int control) {
         switch (control) {
             case LS: case RS: return stickY;
             case TRIANGLE: return center - FACE_STEP;
@@ -56,6 +56,97 @@ final class VirtualPad {
             case L1: case L2: case R1: case R2: case OPTIONS: return top;
             default: return center;
         }
+    }
+
+    private final float[] posX = new float[CONTROLS.length], posY = new float[CONTROLS.length];
+    private final float[] sizes = new float[CONTROLS.length];
+    private final boolean[] hidden = new boolean[CONTROLS.length];
+    int revision;
+
+    VirtualPad() { reset(); }
+    void reset() {
+        clear();
+        Arrays.fill(posX, -1);
+        Arrays.fill(posY, -1);
+        Arrays.fill(sizes, 1);
+        Arrays.fill(hidden, false);
+        revision++;
+    }
+
+    private int index(int key) {
+        for (int i=0; i<CONTROLS.length; i++) if (CONTROLS[i]==key) return i;
+        throw new IllegalArgumentException();
+    }
+
+    float scale(int key) { return sizes[index(key)]; }
+    boolean visible(int key) { return !hidden[index(key)]; }
+    void hide(int key, boolean value) { hidden[index(key)] = value; revision++; }
+    void size(int key, float value) {
+        sizes[index(key)] = Math.max(.6f, Math.min(1.6f, value));
+        revision++;
+    }
+
+    private float clamp(float position, float extent, float start, float end) {
+        return Math.max(start + extent, Math.min(end - extent, position));
+    }
+    private float extent(int key, boolean vertical) {
+        if (key == PAD) return 82;
+        if (key < 0) return 66;
+        if (key >= TRIANGLE) return 36;
+        return vertical ? 28 : 50;
+    }
+    float x(int key) {
+        float x = posX[index(key)];
+        if (x < 0 && scale(key)==1) return defaultX(key);
+        return clamp(x < 0 ? defaultX(key) : width*x, extent(key,false)*scale(key), 0, width-72*dp);
+    }
+    float y(int key) {
+        float y = posY[index(key)];
+        if (y < 0 && scale(key)==1) return defaultY(key);
+        return clamp(y < 0 ? defaultY(key) : height*y, extent(key,true)*scale(key), 52*dp, height-54*dp);
+    }
+    void place(int key, float px, float py) {
+        int i = index(key);
+        posX[i] = Math.max(0, Math.min(1,px/unit/width));
+        posY[i] = Math.max(0, Math.min(1,py/unit/height));
+        revision++;
+    }
+    String encode() {
+        StringBuilder b = new StringBuilder("1");
+        for (int i=0; i<CONTROLS.length; i++)
+            b.append(';').append(posX[i]).append(',').append(posY[i]).append(',')
+                    .append(sizes[i]).append(',').append(hidden[i] ? 1 : 0);
+        return b.toString();
+    }
+    void restore(String saved) {
+        reset();
+        if (saved.isEmpty()) return;
+        String[] fields = saved.split(";", -1);
+        if (fields.length!=CONTROLS.length+1 || !fields[0].equals("1")) return;
+        try {
+            for (int i=0; i<CONTROLS.length; i++) {
+                String[] f=fields[i+1].split(",",-1);
+                if (f.length!=4) throw new IllegalArgumentException();
+                float x=Float.parseFloat(f[0]), y=Float.parseFloat(f[1]), s=Float.parseFloat(f[2]);
+                if (!((x==-1 && y==-1) || (x>=0 && x<=1 && y>=0 && y<=1))
+                        || !(s>=.6f && s<=1.6f) || !(f[3].equals("0") || f[3].equals("1")))
+                    throw new IllegalArgumentException();
+                posX[i]=x; posY[i]=y; sizes[i]=s; hidden[i]=f[3].equals("1");
+            }
+        } catch (IllegalArgumentException invalid) { reset(); }
+    }
+
+    int hit(float px, float py) {
+        if (unit==0) return 0;
+        int match=0;
+        float best=Float.POSITIVE_INFINITY;
+        for (int key : CONTROLS) {
+            if (!visible(key)) continue;
+            float dx=(px/unit-x(key))/scale(key), dy=(py/unit-y(key))/scale(key);
+            float distance=dx*dx+dy*dy;
+            if (distance<best && contains(key,dx,dy)) { best=distance; match=key; }
+        }
+        return match;
     }
 
     private boolean contains(int control, float dx, float dy) {
@@ -71,23 +162,18 @@ final class VirtualPad {
     // Capture on first contact. Sliding in from the game area cannot trigger a button.
     void down(int id, float px, float py) {
         if (id < 0 || id >= owners.length || unit == 0) return;
-        float x = px / unit, y = py / unit;
-        for (int control : CONTROLS) {
-            if (!contains(control, x - x(control), y - y(control))) continue;
-            if (control < 0) {
-                for (int owner : owners) if (owner == control) return;
-            }
-            owners[id] = control;
-            move(id, px, py);
-            return;
-        }
+        int control = hit(px, py);
+        if (control == 0) return;
+        if (control < 0) for (int owner : owners) if (owner == control) return;
+        owners[id] = control;
+        move(id, px, py);
     }
 
     void move(int id, float px, float py) {
         if (id < 0 || id >= owners.length) return;
         int key = owners[id];
         if (key == 0) return;
-        float dx = px / unit - x(key), dy = py / unit - y(key);
+        float dx = (px / unit - x(key))/scale(key), dy = (py / unit - y(key))/scale(key);
         if (key == LS || key == RS) {
             float distance = (float) Math.hypot(dx, dy);
             float scale = distance < 7 ? 0 : Math.min(1f, (distance - 7) / (STICK_TRAVEL - 7)) / distance;

@@ -27,11 +27,11 @@ final class TwoFinger {
         float delta = distance - span, dx = cx - x, dy = cy - y;
         if (Math.abs(delta) > 10 * dp || Math.hypot(dx, dy) > 10 * dp) tap = false;
         if (lock == 0) {
-            if (Math.abs(delta) >= 16 * dp && Math.abs(delta) > Math.abs(dx)) lock = 1;
+            if (Math.abs(delta) >= 12 * dp && Math.abs(delta) > Math.abs(dx)) lock = 1;
             else if (Math.abs(dx) >= 38 * dp && Math.abs(dx) > Math.max(Math.abs(dy), Math.abs(delta))) lock = 2;
         }
         if (time - last < 115) return 0;
-        if (lock == 1 && Math.abs(delta) >= 16 * dp) {
+        if (lock == 1 && Math.abs(delta) >= 12 * dp) {
             span = distance;
             last = time;
             return delta > 0 ? IN : OUT;

@@ -70,9 +70,11 @@ final class PlayerTools {
         a.button(a.row(), "返回启动页", true, v -> a.returnToLauncher());
     }
 
-    void locationButton() {
+    void locationButton() { locationButton(a.row()); }
+
+    void locationButton(LinearLayout line) {
         boolean media = GameLocation.media(a);
-        a.button(a.row(), "游戏数据位置  ·  " + (media ? "Android/media" : "默认目录"), false, v -> {
+        a.button(line, "数据位置  ·  " + (media ? "Android/media" : "默认目录"), false, v -> {
             if (!a.canUpdate()) return;
             File target = media ? root : GameLocation.shared(a);
             if (target == null) { home("目标存储不可用，请检查空间或切回默认目录"); return; }
@@ -157,6 +159,59 @@ final class PlayerTools {
         });
     }
 
+    void funds() {
+        if (!a.canUpdate()) return;
+        header("资金修改器   /   关卡存档");
+        a.label("选择已过关的存档，修改后从 LOAD 读取。中途档与系统档不参与修改。",14,LIGHT);
+        a.label("保留最近一次修改或导入前的备份，建议先导出全部存档。",14,GOLD);
+        a.button(a.row(),"存档管理与备份",false,v -> saves(""));
+        a.button(a.row(),"返回首页",false,v -> a.returnToLauncher());
+        try {
+            SaveArchive.recover(root);
+            SaveArchive archive=new SaveArchive(root);
+            int count=0;
+            for (String name : archive.slots()) {
+                if (!name.startsWith("SAVEDATA-OMI-SCN")) continue;
+                String d=name.substring(name.length()-14);
+                String stamp=d.substring(0,2)+"-"+d.substring(2,4)+"-"+d.substring(4,6)
+                        +"   "+d.substring(6,8)+":"+d.substring(8,10)+":"+d.substring(10,12);
+                String title=SaveFunds.title(new File(archive.current,name));
+                a.button(a.row(),stamp+"    ·    "+title,false,v -> editFunds(archive,name));
+                count++;
+            }
+            if (count==0) a.label("尚无关卡存档，请先在整备界面保存。",15,LIGHT);
+        } catch (IOException e) { a.label("无法读取存档目录",15,GOLD); }
+    }
+
+    private void editFunds(SaveArchive archive,String name) {
+        if (!a.canUpdate()) return;
+        try {
+            String revision=archive.reviewFunds(name);
+            int old=SaveFunds.read(new File(archive.current,name));
+            EditText field=new EditText(a);
+            field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+            field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(8)});
+            field.setText(Integer.toString(old));
+            field.selectAll();
+            new AlertDialog.Builder(a,android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("调整资金  ·  当前 "+old).setMessage("输入 0 至 99999999").setView(field)
+                .setNegativeButton("取消",null).setPositiveButton("下一步",(box,index)-> {
+                    String value=field.getText().toString();
+                    if (!value.matches("[0-9]{1,8}") || Integer.parseInt(value)==old) {
+                        Toast.makeText(a,"资金未改变",Toast.LENGTH_SHORT).show(); return;
+                    }
+                    int amount=Integer.parseInt(value);
+                    confirm("备份并修改资金？",name+"\n"+old+"  →  "+amount+
+                            "\n将轮换上次备份。修改后请通过 LOAD 核对。",()->task("正在备份并修改…",()->{
+                        archive.changeFunds(name,revision,old,amount);
+                        return "已保存资金 "+amount+"，请从 LOAD 读取。可恢复上次备份。";
+                    }));
+                }).show();
+        } catch (IOException invalid) {
+            Toast.makeText(a,"此存档格式或资金记录不匹配，未修改",Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void saves(String message) {
         header("存档管理");
         try {
@@ -164,6 +219,7 @@ final class PlayerTools {
             SaveArchive saves = new SaveArchive(root);
             List<String> slots = saves.slots();
             a.label("本机共 " + slots.size() + " 个存档  ·  支持月之民 Android 存档 ZIP", 14, LIGHT);
+            a.label("可直接导入本应用导出的 ZIP，或包含完整 SAVEDATA-OMI 目录的同版本存档。\n暂不转换 PS3 存档，不要选择单个 .SAV 或 GameData.zip。",13,LIGHT);
             if (!message.isEmpty()) a.label(message,15,GOLD);
             LinearLayout line = a.row();
             a.button(line, "导入存档 ZIP", true, v -> pick(IMPORT,null));
@@ -174,14 +230,14 @@ final class PlayerTools {
                         (box,index) -> pick(EXPORT,slots.get(index))).setNegativeButton("取消",null).show());
             }
             if (saves.backup.isDirectory()) a.button(a.row(), "恢复上次备份", false, v ->
-                    confirm("恢复上次备份？", "将恢复到上次导入前的状态，当前存档会转为备份。", () ->
+                    confirm("恢复上次备份？", "将恢复到上次导入或修改前的状态，当前存档会转为备份。", () ->
                         task("正在恢复备份…", () -> {
                             SaveArchive s = new SaveArchive(root);
                             s.commit(true,true);
                             return "已恢复备份";
                         })));
         } catch (IOException e) { a.label("存档目录不可用",15,GOLD); }
-        a.button(a.row(), "返回设置", false, v -> home(""));
+        a.button(a.row(), "返回首页", false, v -> a.returnToLauncher());
     }
 
     private void pick(int type, String slot) {
@@ -206,10 +262,11 @@ final class PlayerTools {
             String result;
             try { result = operation.run(); }
             catch (SaveArchive.Changed error) {
-                result = "存档已变化，未覆盖。请重新选择 ZIP 并核对冲突。";
+                result = "存档已变化，未覆盖。请重新选择存档并核对内容。";
             }
             catch (IOException | RuntimeException error) {
-                result = "操作未完成，请检查存档格式、可用空间和文件权限";
+                result = error instanceof SaveFunds.Unsupported ? "资金记录不匹配，未修改存档"
+                        : "操作未完成，请检查压缩包目录、存档版本、可用空间和文件权限";
             } finally { transferring = false; }
             String message = result;
             a.runOnUiThread(() -> {

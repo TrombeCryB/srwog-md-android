@@ -202,6 +202,9 @@ final class SaveArchive {
                 if (path.contains("..") || path.startsWith("/") || path.contains("\\")) throw new IOException();
                 if (e.isDirectory()) continue;
                 if (path.startsWith(PREFIX)) path = path.substring(PREFIX.length());
+                else if (path.startsWith(USER+"/")) path = path.substring(USER.length()+1);
+                else if (path.startsWith(TITLE+"/"+USER+"/"))
+                    path = path.substring(TITLE.length()+USER.length()+2);
                 int slash = path.indexOf('/');
                 if (slash < 0) throw new IOException();
                 String slot = path.substring(0, slash), file = path.substring(slash+1);
@@ -264,6 +267,33 @@ final class SaveArchive {
     }
 
     // Called with the app-wide save transaction lock held, outside gameplay.
+    String reviewFunds(String name) throws IOException {
+        if (!name.matches("SAVEDATA-OMI-SCN[0-9]{14}")) throw new SaveFunds.Unsupported();
+        return snapshot(new File(current,name));
+    }
+
+    void changeFunds(String name, String revision, int expected, int amount) throws IOException {
+        synchronized (SaveArchive.class) {
+            if (!name.matches("SAVEDATA-OMI-SCN[0-9]{14}") || amount<0) throw new SaveFunds.Unsupported();
+            discard();
+            recover(root);
+            File original=new File(current,name), copy=new File(work,name);
+            try {
+                String before=snapshot(original);
+                if (!before.equals(revision)) throw new Changed();
+                if (!work.mkdir()) throw new IOException();
+                active.add(work);
+                duplicate(original,copy);
+                if (!before.equals(snapshot(copy))) throw new Changed();
+                SaveFunds.edit(copy,expected,amount);
+                incoming.add(name);
+                reviewed.put(name,before);
+                staged.put(name,snapshot(copy));
+                promote(false,true);
+            } finally { discard(); }
+        }
+    }
+
     void commit(boolean restore, boolean overwrite) throws IOException {
         synchronized (SaveArchive.class) {
             try { promote(restore, overwrite); }
