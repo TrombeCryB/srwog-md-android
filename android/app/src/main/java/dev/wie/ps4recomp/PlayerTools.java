@@ -19,7 +19,7 @@ final class PlayerTools {
     private final SharedPreferences prefs;
     private final File root;
     private String exportSlot;
-    private int frameLimit;
+    private int frameLimit, renderMode;
     private boolean choosingExport;
     private final SavePreview pending = new SavePreview();
 
@@ -97,14 +97,15 @@ final class PlayerTools {
                 if (profile.selected[i] == 0 && !value.isEmpty())
                     profile.selected[i] = "1".equals(value) ? 1 : 2;
             }
-            frameLimit = prefs.getInt("presentLimit", 0);
+            frameLimit = DisplayPacing.valid(prefs.getInt("presentLimit", 0));
+            renderMode = RenderPolicy.mode(prefs.getInt("renderMode",0));
             render(profile, prefs.getBoolean("showFps", false));
         } catch (IOException e) { home("无法读取画质配置，请检查存储空间"); }
     }
 
     private void render(GraphicsProfile profile, boolean showFps) {
         header("画质与帧率");
-        a.label("下次启动游戏生效  ·  兼容模式优先关闭预热和异步呈现", 13, LIGHT);
+        a.label("保存后下次启动生效  ·  兼容模式暂停限帧、调优、预热和异步呈现", 13, LIGHT);
         LinearLayout presets = a.row();
         String[] names = {"自动","性能","均衡","高清"};
         int[][] choices = {{0,0,0},{1,2,1},{2,3,2},{3,4,1}};
@@ -113,36 +114,29 @@ final class PlayerTools {
             boolean chosen = profile.selected[0] == choices[n][0] && profile.selected[1] == choices[n][1]
                     && profile.selected[2] == choices[n][2];
             a.button(presets, names[i], chosen, v -> {
-                Arrays.fill(profile.selected,0);
                 System.arraycopy(choices[n],0,profile.selected,0,3);
                 render(profile,showFps);
             });
         }
-        for (int i=0; i<6; i+=2) {
-            LinearLayout line = a.row();
-            for (int k=i; k<i+2; k++) {
-                final int which = k;
-                if (k == 5) {
-                    a.button(line, "帧率显示  " + (showFps ? "开" : "关"), showFps, v -> render(profile,!showFps));
-                } else {
-                    a.button(line, ROWS[k] + "  " + LABELS[k][profile.selected[k]], false, v ->
-                            new AlertDialog.Builder(a, android.R.style.Theme_Material_Dialog_Alert).setTitle(ROWS[which])
-                                    .setSingleChoiceItems(LABELS[which], profile.selected[which], (box,index) -> {
-                                        profile.selected[which] = index;
-                                        box.dismiss();
-                                        render(profile,showFps);
-                                    }).setNegativeButton("取消", null).show());
-                }
-            }
+        LinearLayout details = a.row();
+        a.button(details,"画质细项  ·  " + LABELS[0][profile.selected[0]],false,v -> advanced(profile,showFps));
+        a.button(details,"帧率显示  " + (showFps ? "开" : "关"),showFps,v -> render(profile,!showFps));
+        LinearLayout modes = a.row();
+        for (int i=0; i<RenderPolicy.LABELS.length; i++) {
+            final int n=i;
+            a.button(modes, RenderPolicy.LABELS[n], renderMode == n, v -> {
+                renderMode = n;
+                render(profile,showFps);
+            });
         }
-        if (new NativeUpdates(a).supportsFrameLimit()) {
-            LinearLayout limits = a.row();
-            for (int limit : new int[]{0, 30, 45, 60}) {
-                a.button(limits, limit == 0 ? "原帧率" : limit + " FPS", limit == frameLimit, v -> {
-                    frameLimit = limit;
-                    render(profile, showFps);
-                });
-            }
+        a.label(RenderPolicy.NOTES[renderMode] + (profile.selected[4]==0 ? "" : " 异步呈现以手动设置为准。"),13,LIGHT);
+        a.label("送显上限  ·  不改变游戏速度。限帧可能增加合成开销，卡顿时可选原帧率。",13,GOLD);
+        LinearLayout limits = a.row();
+        for (int limit : new int[]{0, 30, 45, 60}) {
+            a.button(limits, limit == 0 ? "原帧率" : limit + " FPS", limit == frameLimit, v -> {
+                frameLimit = limit;
+                render(profile, showFps);
+            });
         }
         LinearLayout actions = a.row();
         a.button(actions, "取消", false, v -> home(""));
@@ -151,12 +145,28 @@ final class PlayerTools {
             try {
                 profile.save();
                 if (!prefs.edit().putBoolean("showFps", showFps).putInt("presentLimit", frameLimit)
+                        .putInt("renderMode",renderMode)
                         .putString("warmupOption", GraphicsProfile.OPTIONS[3][profile.selected[3]])
                         .putString("asyncOption", GraphicsProfile.OPTIONS[4][profile.selected[4]]).commit())
                     throw new IOException();
                 home("设置已保存，下次启动游戏生效");
             } catch (IOException e) { home("设置保存失败，请检查存储并重试"); }
         });
+    }
+
+    private void advanced(GraphicsProfile profile, boolean showFps) {
+        String[] items = new String[ROWS.length];
+        for (int i=0; i<items.length; ++i) items[i] = ROWS[i] + "  ·  " + LABELS[i][profile.selected[i]];
+        new AlertDialog.Builder(a,android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("画质细项").setItems(items,(dialog,k) ->
+                    new AlertDialog.Builder(a,android.R.style.Theme_Material_Dialog_Alert)
+                            .setTitle(ROWS[k])
+                            .setSingleChoiceItems(LABELS[k],profile.selected[k],(box,index) -> {
+                                profile.selected[k] = index;
+                                box.dismiss();
+                                render(profile,showFps);
+                            }).setNegativeButton("取消",null).show())
+                .setNegativeButton("返回",null).show();
     }
 
     void funds() {

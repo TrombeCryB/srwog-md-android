@@ -280,7 +280,7 @@ public final class StartupActivity extends Activity {
         session.identify(record);
         String unsupported = CpuRuntime.blocked(this);
         if (!unsupported.isEmpty()) { show(unsupported); return; }
-        if (gpu.preferred.isEmpty()) { show("系统驱动缺少  " + gpu.missing); return; }
+        if (gpu.preferred.isEmpty()) { show(gpu.unavailable()); return; }
         if (StartupSession.running) { show("游戏运行中，退出游戏后可更改驱动"); return; }
         StartupPolicy.Plan plan = session.auto(gpu);
         if (plan == null) { show("连续启动失败，请选择恢复方式"); return; }

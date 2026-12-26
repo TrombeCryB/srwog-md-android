@@ -283,6 +283,13 @@ public class MainActivity extends SDLActivity {
 
     private StartupSession startup;
     private FrameMeter meter;
+    private PacedSurface paced;
+
+    @Override protected org.libsdl.app.SDLSurface createSDLSurface(android.content.Context context) {
+        if (StartupSession.relayFps == 0) return super.createSDLSurface(context);
+        paced = new PacedSurface(context,startup,StartupSession.relayFps);
+        return paced;
+    }
     private TextView cancelKey;
     private MapSaveNotice mapSave;
     private long reloadStarted=-1;
@@ -802,7 +809,7 @@ public class MainActivity extends SDLActivity {
         FrameLayout layers = new FrameLayout(this);
         layers.addView(overlayRoot);
         if (startup.prefs.getBoolean("showFps", false))
-            meter = new FrameMeter(layers, mainHandler, startup.prefs);
+            meter = new FrameMeter(layers, mainHandler, startup.prefs, paced);
         addContentView(layers, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }

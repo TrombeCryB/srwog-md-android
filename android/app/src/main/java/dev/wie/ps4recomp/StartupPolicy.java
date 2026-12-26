@@ -40,6 +40,15 @@ final class StartupPolicy {
 
     private static String flag(String bit) { return "1".equals(bit) ? "✓" : "×"; }
 
+    String unavailable() {
+        if (!preferred.isEmpty()) return "";
+        String message = "系统驱动缺少  " + missing;
+        if (missing.contains("BCn")) message += "\n当前运行库需要 BCn 纹理支持，降低画质或清理缓存无法补齐。";
+        if (!name.toLowerCase(Locale.ROOT).contains("adreno"))
+            message += "\nTurnip 仅适用于兼容的 Adreno。请检查系统驱动更新。";
+        return message;
+    }
+
     boolean canRetryPolicy(boolean oldSafe, boolean oldSystem, boolean safe, boolean useSystem) {
         if (preferred.isEmpty()) return false;
         return (safe && !oldSafe) || (system && useSystem && !oldSystem);

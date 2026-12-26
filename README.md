@@ -10,7 +10,7 @@
 
 [![Platform](https://img.shields.io/badge/Platform-Android%20ARM64%20(API%2026%2B)-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com/)
 [![Graphics](https://img.shields.io/badge/Renderer-Vulkan%20%2B%20Turnip%201.4.370-AC162C?style=flat-square&logo=vulkan&logoColor=white)](https://www.vulkan.org/)
-[![Release](https://img.shields.io/badge/Android-1.5.0%20Launcher-0A66C2?style=flat-square)](#launcher-150)
+[![Release](https://img.shields.io/badge/Android-1.7.0%20Launcher-0A66C2?style=flat-square)](#launcher-170)
 [![APK](https://img.shields.io/badge/APK-Separate%20game%20data-6F42C1?style=flat-square)](#build-a-local-byog-copy)
 [![BYOG](https://img.shields.io/badge/Assets-BYOG%20Only%20(Zero%20Copyrighted%20Data)-D97706?style=flat-square)](#legal--non-commercial-study-disclaimer)
 [![License](https://img.shields.io/badge/License-GPL--2.0-blue?style=flat-square)](LICENSE)
@@ -26,12 +26,13 @@
 ---
 
 <a id="launcher-150"></a>
+<a id="launcher-170"></a>
 
-## 1.5.0 · 画质与存档 / 画質とセーブ / 화질 및 저장 데이터 / Graphics and saves
+## 1.7.0 · 画质与存档 / 画質とセーブ / 화질 및 저장 데이터 / Graphics and saves
 
 [简体中文](#zh-cn) · [日本語](#ja) · [한국어](#ko) · [English](#en) · [Update protocol](docs/android-launcher-updates.md)
 
-**1.5.0 APK** · 直接覆盖安装，保留数据 · データを消さずに上書きインストール · 기존 앱을 삭제하지 않고 덮어 설치 · Install over the existing app with the same signing key.
+**1.7.0 APK** · 直接覆盖安装，保留数据 · データを消さずに上書きインストール · 기존 앱을 삭제하지 않고 덮어 설치 · Install over the existing app with the same signing key.
 
 <details>
 <summary>1.4.0 / 1.3.0 · 历史版本 / 以前のバージョン / 이전 버전 / Previous releases</summary>
@@ -93,15 +94,18 @@
 
 适用于支持 Vulkan 的 Android 8.0 及以上 ARM64 设备。请自备合法持有的游戏数据。APK 与数据包分开存放，[构建与数据目录](#build-a-local-byog-copy)见下文。四语说明不改变游戏内语言。
 
-### 1.5.0 · 从哪里打开新功能
+### 1.7.0 · 从哪里打开新功能
 
 先保存并退出游戏，长按桌面图标，选择 **画质与存档**。如果桌面不支持快捷方式，也可以从数据导入页或图形恢复页进入画质和存档管理。
 
-- **画质与帧率**　可选自动、性能（720p）、均衡（900p）或高清（1080p）。可单独调整纹理过滤、锐化、着色器预热和异步呈现。打开帧率显示后点「保存设置」，下次启动生效。骁龙 870 可先试性能档。当前运行库支持显示 FPS，暂不支持手动限帧。
+- **画质与帧率**　可选自动、性能（720p）、均衡（900p）或高清（1080p）。可单独调整纹理过滤、锐化、着色器预热和异步呈现。打开帧率显示后点「保存设置」，下次启动生效。骁龙 870 可先试性能档。
+- **送显上限**　在「画质与帧率」选择原帧率、30、45 或 60 FPS。默认直出。开启后分别显示渲染和送显帧率，游戏仍按原节奏运行。额外合成可能增大开销。兼容模式会暂停限帧和调优。
+- **地图流畅 / 纹理保守**　大地图或整备掉帧时试前者，头像或机体花屏时试后者。两档都保留分辨率。点「画质细项」可单独调整。建议开启帧率显示，使用同一存档对比。
+- **操作与存档**　可编辑虚拟按键位置、大小和可见性。轮盘支持快速读档。修改过关档资金前请先导出存档。
 - **存档管理**　导出单个存档或全部存档，导入本安卓版的 ZIP 时可预览冲突、确认覆盖并恢复上一次备份。卸载前请把 ZIP 保存到应用目录之外。
 - **游戏数据位置**　可在默认目录与 `Android/media` 间切换。两处共用存档，游戏资源不会自动迁移。新目录为空时需重新导入 `GameData.zip`。
 - **地图操作**　直接触控模式下，双指张开放大、捏合缩小，双指轻点仍为 ×。
-- **下载运行环境**　1.5.0 已内置第 6 版运行库，包含骁龙 870 启动时的内存对齐修复。仅配置了更新渠道的版本会显示下载入口，可长按图标或在恢复页检查。服务器支持时可断点续传。
+- **下载运行环境**　1.7.0 已内置第 6 版运行库，包含骁龙 870 启动时的内存对齐修复。仅配置了更新渠道的版本会显示下载入口，可长按图标或在恢复页检查。服务器支持时可断点续传。
 
 ### 1.1.1 · 启动闪退怎么办
 
@@ -133,11 +137,14 @@
 
 Vulkan 対応の Android 8.0 以上の ARM64 端末が対象です。ご自身で正規に入手したゲームデータを APK とは別に用意してください。[ビルドとデータの配置](#build-a-local-byog-copy)を参照してください。このガイドの言語を選んでもゲーム内の言語は変わりません。
 
-### 1.5.0 · 新機能の使い方
+### 1.7.0 · 新機能の使い方
 
 セーブしてゲームを終了し、ホーム画面でアイコンを長押しして **画质与存档** を選びます。ショートカットが使えない場合は、データの取り込み画面や復旧画面からも画質設定とセーブ管理を開けます。
 
-- **画质与帧率**　自動、軽量（720p）、標準（900p）、高画質（1080p）から選びます。異方性フィルタリング、シャープネス、シェーダーの事前準備、非同期表示、FPS 表示を個別に変更できます。「保存设置」で保存すると次回起動時に反映されます。現行版ではフレームレートの上限は指定できません。
+- **画质与帧率**　自動、軽量（720p）、標準（900p）、高画質（1080p）から選びます。異方性フィルタリング、シャープネス、シェーダーの事前準備、非同期表示、FPS 表示を個別に変更できます。「保存设置」で保存すると次回起動時に反映されます。
+- **送显上限**　標準、30、45、60 FPS から選びます。ゲーム進行速度は変えずに表示頻度を制限します。合成負荷が増える場合があります。互換モードでは制限と調整が無効になります。
+- **地图流畅 / 纹理保守**　マップや整備画面が重い場合は前者、顔や機体の画像が乱れる場合は後者を試してください。解像度は維持されます。「画质细项」から個別に調整できます。
+- **操作とセーブ**　仮想ボタンの位置、サイズ、表示を変更できます。ホイールからクイックロードが可能です。資金を編集する前にセーブをエクスポートしてください。
 - **存档管理**　個別または全スロットを ZIP に書き出せます。この Android 版の ZIP を読み込む際は上書き対象を確認でき、直前のバックアップに戻せます。アンインストール前に ZIP をアプリの外に保存してください。
 - **游戏数据位置**　標準の場所と `Android/media` でセーブを共有します。ゲームデータは自動で移動しません。空の場所に切り替えたら `GameData.zip` を再度読み込んでください。
 - **マップ操作**　直接タッチ操作では指 2 本を開くと拡大、閉じると縮小、タップすると × です。
@@ -173,11 +180,14 @@ Vulkan 対応の Android 8.0 以上の ARM64 端末が対象です。ご自身�
 
 Vulkan을 지원하는 Android 8.0 이상 ARM64 기기가 필요합니다. 정식으로 소유한 게임 데이터를 APK와 별도로 준비하세요. [빌드 및 데이터 배치](#build-a-local-byog-copy)를 참고하세요. 안내서의 언어를 바꿔도 게임 내 언어는 바뀌지 않습니다.
 
-### 1.5.0 · 새 기능 사용법
+### 1.7.0 · 새 기능 사용법
 
 저장 후 게임을 종료하고 홈 화면에서 아이콘을 길게 눌러 **画质与存档** 을 선택하세요. 바로가기를 지원하지 않는 기기에서는 데이터 가져오기 화면이나 복구 화면에서도 화질 설정과 저장 데이터 관리를 열 수 있습니다.
 
-- **画质与帧率**　자동, 성능(720p), 균형(900p), 고화질(1080p) 중에서 선택하세요. 이방성 필터링, 선명도, 셰이더 사전 준비, 비동기 화면 표시와 FPS 표시를 조절할 수 있습니다. ‘保存设置’를 누르면 다음 실행부터 적용됩니다. 현재 런타임은 프레임 제한을 지원하지 않습니다.
+- **画质与帧率**　자동, 성능(720p), 균형(900p), 고화질(1080p) 중에서 선택하세요. 이방성 필터링, 선명도, 셰이더 사전 준비, 비동기 화면 표시와 FPS 표시를 조절할 수 있습니다. ‘保存设置’를 누르면 다음 실행부터 적용됩니다.
+- **送显上限**　기본 출력 또는 30, 45, 60 FPS를 선택합니다. 게임 진행 속도는 그대로 유지합니다. 추가 합성 비용이 생길 수 있으며 호환 모드에서는 제한과 조정이 해제됩니다.
+- **地图流畅 / 纹理保守**　지도나 정비 화면이 느릴 때는 전자를, 초상화나 기체가 깨질 때는 후자를 사용해 보세요. 해상도는 유지됩니다. ‘画质细项’에서 세부 설정을 바꿀 수 있습니다.
+- **조작과 저장**　가상 버튼의 위치, 크기, 표시 여부를 바꿀 수 있습니다. 휠에서 빠른 불러오기를 지원합니다. 자금을 수정하기 전에 저장 데이터를 내보내세요.
 - **存档管理**　슬롯 하나 또는 전체를 ZIP으로 내보낼 수 있습니다. 이 Android 버전의 ZIP을 가져올 때 덮어쓸 항목을 확인하고 이전 백업으로 복원할 수 있습니다. 앱을 삭제하기 전에 ZIP을 앱 폴더 밖에 보관하세요.
 - **游戏数据位置**　기본 경로와 `Android/media`는 저장 데이터를 공유합니다. 게임 파일은 자동으로 이동하지 않습니다. 빈 경로로 바꾸면 `GameData.zip`을 다시 가져오세요.
 - **지도 조작**　직접 터치 모드에서 두 손가락을 벌리면 확대하고 오므리면 축소합니다. 두 손가락으로 가볍게 누르면 ×가 입력됩니다.
@@ -213,11 +223,14 @@ Vulkan을 지원하는 Android 8.0 이상 ARM64 기기가 필요합니다. 정�
 
 Use a Vulkan-capable ARM64 device running Android 8.0 or later. Supply your own legally obtained game data separately from the APK. See [local builds and data layout](#build-a-local-byog-copy). These translations cover the guide only. The game keeps its original language.
 
-### 1.5.0 · Getting started
+### 1.7.0 · Getting started
 
 Save and exit the game. Long-press the app icon and choose **画质与存档**. If your launcher lacks shortcuts, the data import and recovery screens also offer graphics and save controls.
 
-- **画质与帧率** — Choose Auto, Performance (720p), Balanced (900p) or HD (1080p). Adjust anisotropic filtering, sharpening, shader warm-up, asynchronous presentation and the FPS overlay. Tap **保存设置** to apply on the next launch. The bundled runtime can display FPS but cannot cap it yet.
+- **画质与帧率** — Choose Auto, Performance (720p), Balanced (900p) or HD (1080p). Adjust anisotropic filtering, sharpening, shader warm-up, asynchronous presentation and the FPS overlay. Tap **保存设置** to apply on the next launch.
+- **送显上限** — Keep direct presentation or cap output at 30, 45 or 60 FPS. The overlay separates renderer FPS from output swaps. This leaves game timing unchanged and adds a composition pass. Compatibility mode disables the cap and tuning.
+- **地图流畅 / 纹理保守** — Try the first profile for slow maps or workshop screens, the second for corrupted portraits or units. Both retain your resolution. Open **画质细项** for individual options. Compare the same save with the overlay enabled.
+- **Controls and saves** — Move, resize or hide virtual buttons and use Quick Load from the wheel. Export saves before editing scenario funds.
 - **存档管理** — Export one slot or all saves. Import a ZIP from this Android build, review conflicts before overwriting and restore the previous backup if needed. Store the ZIP outside the app before uninstalling.
 - **游戏数据位置** — The default directory and `Android/media` share saves. Switching leaves game files in place. Import `GameData.zip` again if the destination is empty.
 - **Map gestures** — In direct touch mode, spread two fingers to zoom in, pinch to zoom out or tap with both fingers for ×.

@@ -16,7 +16,10 @@ final class FrameMeter {
     private volatile int epoch;
     private final Runnable stale;
 
-    FrameMeter(FrameLayout parent, Handler handler, SharedPreferences settings) {
+    private final PacedSurface paced;
+
+    FrameMeter(FrameLayout parent, Handler handler, SharedPreferences settings, PacedSurface paced) {
+        this.paced = paced;
         prefs = settings;
         ui = handler;
         badge = new TextView(parent.getContext());
@@ -52,8 +55,9 @@ final class FrameMeter {
                         if (stats == null) continue;
                         ui.post(() -> {
                             if (token != epoch) return;
-                            badge.setText(stats[0]);
-                            prefs.edit().putString("frameWindow", stats[1]).apply();
+                            String output = paced == null ? "" : " · 送显 " + paced.output();
+                            badge.setText((paced == null ? "" : "渲染 ") + stats[0] + output);
+                            prefs.edit().putString("frameWindow", stats[1] + output).apply();
                             ui.removeCallbacks(stale);
                             ui.postDelayed(stale, 15000);
                         });

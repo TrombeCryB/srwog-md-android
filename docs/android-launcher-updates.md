@@ -1,10 +1,18 @@
-# Android launcher 1.6.0
+# Android launcher 1.7.0
 
 ## Updating an existing local build
 
 Install a higher version code with the same package and signing certificate. Do not uninstall or clear storage. The installer keeps the existing app directories. The launcher checks for the existing game files before requesting an archive. A 1.2.0 user needs one manual upgrade to get the updater.
 
 On builds with a configured channel, use 下载运行环境 on the home screen, the game data import screen, the graphics recovery screen or the update panel. Launchers that support shortcuts also show it when the icon is long-pressed. A matching cached update opens directly. Otherwise the launcher checks the signed feed. Choose 离线导入清单 for offline use, then select the matching ZIP. The home screen appears by default. Direct start is opt-in. Recovery still takes priority after failed launches. A notification about a newer APK can be deferred. The automatic check runs before normal import, GPU probing and SDL initialization, at most once per six hours. It has a 1.6 second foreground budget. A slow response can be staged for the next launch. Automatic checking can be disabled. No report is sent by this check.
+
+## Presentation and troubleshooting in 1.7
+
+The default setting keeps the original SDL surface. The optional 30, 45 and 60 FPS modes use a SurfaceTexture to consume the latest frame and an EGL window on the original SDL view. A separate Choreographer schedules swaps at display refresh ticks. A 45 FPS cadence looks most even on a 90 Hz display. Missed frames are never replayed. The relay adds a composition pass and does not reduce the number of frames the game renders. It does not set the engine clock, change audio or change controller input. Compatibility mode uses direct output and suppresses tuning overrides. Initialization failure falls back to direct output.
+
+With the FPS overlay enabled, the render measurement comes from the native presentation log. The output measurement counts successful EGL swaps, not panel scans. The report records the active policy, scene, interval P95, speed multiplier and the largest measured average wait. The present duration includes GPU, queue and display waits. Shader and pipeline compilation durations are overlapping window totals. Do not add these to the per-frame waits or infer a GPU bottleneck from low FPS alone.
+
+For a map or workshop slowdown, compare the same save and camera with the cap off, keeping resolution constant. The map preset requests three queued frames, asynchronous presentation and disabled MSAA. It may increase input latency or aliasing. For portrait corruption try the conservative preset. It requests one queued frame, full barriers, synchronous shaders and disabled partial-height texture reuse. Manual asynchronous presentation wins over either preset. These are runtime requests, not guarantees of improved performance or correct textures on every driver. Devices missing BCn still require a compatible driver. Turnip is for supported Adreno GPUs only.
 
 ## Controls and saves in 1.6
 
@@ -51,7 +59,7 @@ python3 android/scripts/sign_launcher_update.py "$APK" "$OUT/update.json" \
 
 ## Signed native snapshots
 
-1.6.0 (code 16) and 1.5.0 (code 15) bundle runtime revision 6, including the ARM64 alignment fix. 1.4.0 (code 13) originally bundled revision 1. A signed manifest can include a native snapshot for exactly that launcher version and arm64-v8a. Set NativeUpdates.BASELINE to the revision packaged with that launcher. An identical baseline is never downloaded automatically. Older launchers ignore the extra manifest field and can still offer the newer APK.
+1.7.0 (code 17), 1.6.0 (code 16) and 1.5.0 (code 15) bundle runtime revision 6, including the ARM64 alignment fix. 1.4.0 (code 13) originally bundled revision 1. A signed manifest can include a native snapshot for exactly that launcher version and arm64-v8a. Set NativeUpdates.BASELINE to the revision packaged with that launcher. An identical baseline is never downloaded automatically. Older launchers ignore the extra manifest field and can still offer the newer APK.
 
 For a compatible fix, keep the base APK and its version code, package a complete set of the three ARM64 libraries, and increment both revision counters. For a settings-only change, increment only the manifest revision and retain the same snapshot metadata so users who missed it can still update. Use immutable HTTPS asset URLs. Example for a future release, using a fresh output directory and a verified matching launcher:
 
@@ -66,7 +74,7 @@ python3 android/scripts/sign_launcher_update.py "$APK" "$OUT/update.json" \
 
 Optional --mirror and --bundle-mirror values are HTTPS fallback URLs for byte-identical files. The updater reuses partial transfers by SHA-256 and checks the full result. The manifest itself still comes from the configured channel or local import.
 
-The --frame-limit-v1 flag is reserved for snapshots implementing PS4RT_PRESENT_LIMIT (30, 45 or 60, unset for default). This contract limits presentation only and must preserve guest time and audio. Do not set it on revision 6. The controls are hidden until an active signed snapshot declares support.
+The --frame-limit-v1 flag is reserved for snapshots implementing PS4RT_PRESENT_LIMIT (30, 45 or 60, unset for default). This contract limits presentation only and must preserve guest time and audio. Do not set it on revision 6. Version 1.7 routes the cap to the signed snapshot only if that capability is present. Otherwise it uses the Android presentation path described above. Earlier versions hide these controls without a capable runtime.
 
 Omit --native-dir to extract the snapshot directly from the signed APK. The ZIP contains only libmain.so, libmain_compat.so and libvulkan_freedreno.so. Keep the SDL/JNI ABI, the app-private driver discovery paths and all packaged dependencies compatible. A launcher UI, permission, SDL, Java or ABI change requires a new APK and a new version code. Only distribute artifacts for which you have redistribution rights.
 
@@ -105,7 +113,7 @@ python3 -B -m unittest discover -s android/scripts -p 'test_release_apk.py'
 
 The host runner checks the SHA-256 of JSON-java 20240303. Set `JSON_JAR` to a cached copy to run offline. It generates an ephemeral test key and synthetic metadata, APK bytes and module fixtures. The native runner exercises the production configuration reader and dense range manager, then cross-compiles both ARM64 Vulkan tests. Its intentional oversized request must fail. The gradual 32 MiB case must succeed within 63 MiB including retired buffers.
 
-For a disposable Android emulator, set `SDL3_SRC` to the pinned SDL 3.2.24 checkout. The runner refuses an existing test package, installs only the asset-free debug package and its instrumentation, and removes both on completion. Four separate processes test save export, import and restore, signed trial activation, a synthetic watchdog confirmation, a simulated startup failure, rollback and abandoned staging cleanup. The test never loads a synthetic library.
+For a disposable Android emulator, set `SDL3_SRC` to the pinned SDL 3.2.24 checkout. The runner refuses an existing test package, installs only the asset-free debug package and its instrumentation, and removes both on completion. The display test submits two-color frames to a real SurfaceTexture, checks the received orientation and counts the output buffers for each cap. Four separate processes test save export, import and restore, signed trial activation, a synthetic watchdog confirmation, a simulated startup failure, rollback and abandoned staging cleanup. The test never loads a synthetic library.
 
 ```sh
 bash android/scripts/test_launcher_emulator.sh emulator-5554

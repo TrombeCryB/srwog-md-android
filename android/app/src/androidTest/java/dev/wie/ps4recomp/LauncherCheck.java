@@ -68,7 +68,7 @@ public final class LauncherCheck extends Instrumentation {
         FrameMeter[] meter=new FrameMeter[1];
         runOnMainSync(()->{
             parent[0]=new android.widget.FrameLayout(app);
-            meter[0]=new FrameMeter(parent[0],new android.os.Handler(app.getMainLooper()),store.prefs);
+            meter[0]=new FrameMeter(parent[0],new android.os.Handler(app.getMainLooper()),store.prefs,null);
             meter[0].start();
         });
         try {
@@ -80,6 +80,39 @@ public final class LauncherCheck extends Instrumentation {
             runOnMainSync(()->check("42.6 FPS".contentEquals(
                     ((android.widget.TextView)parent[0].getChildAt(0)).getText())));
         } finally { runOnMainSync(meter[0]::stop); }
+    }
+
+    // Exercise actual SurfaceTexture -> GL -> BufferQueue presentation and orientation.
+    private void displayRelay() {
+        for (int rate : new int[]{30,45,60}) {
+            try (android.media.ImageReader sink=android.media.ImageReader.newInstance(
+                    64,48,android.graphics.PixelFormat.RGBA_8888,4)) {
+                try (DisplayRelay relay=DisplayRelay.open(sink.getSurface(),64,48,rate)) {
+                    check(relay!=null);
+                    int received=0;
+                    long start=android.os.SystemClock.elapsedRealtime();
+                    while (android.os.SystemClock.elapsedRealtime()-start<1650) {
+                        android.graphics.Canvas frame=relay.input().lockCanvas(null);
+                        frame.drawColor(android.graphics.Color.BLUE);
+                        frame.clipRect(0,0,64,24);
+                        frame.drawColor(android.graphics.Color.RED);
+                        relay.input().unlockCanvasAndPost(frame);
+                        android.os.SystemClock.sleep(6);
+                        try (android.media.Image image=sink.acquireLatestImage()) {
+                            if (image==null) continue;
+                            android.media.Image.Plane plane=image.getPlanes()[0];
+                            java.nio.ByteBuffer data=plane.getBuffer();
+                            check((data.get(8*plane.getRowStride()+8)&255)>220);
+                            check((data.get(36*plane.getRowStride()+10)&255)>220);
+                            ++received;
+                        }
+                    }
+                    long duration=android.os.SystemClock.elapsedRealtime()-start;
+                    Log.i("LauncherCheck","cap="+rate+" received="+received+" ms="+duration+" sample="+relay.sample());
+                    check(received>5 && received<=2+duration*rate/1000 && relay.sample().contains("FPS"));
+                }
+            }
+        }
     }
 
     private static void touch(TacticalInput input,long start,int action,float spread) {
@@ -140,32 +173,38 @@ public final class LauncherCheck extends Instrumentation {
         File nativeRoot = new File(app.getNoBackupFilesDir(),"native-updates");
         switch (phase) {
             case "trial":
+                displayRelay();
                 pinch();
                 frameMeter();
                 saves();
                 stage(7,true);
                 check(updates.resolve(false,false).isFile());
+                check(session.prefs.edit().putInt("presentLimit",45).putInt("renderMode",1).commit());
                 session.prepare(new StartupPolicy.Plan("system",true));
+                check(StartupSession.relayFps==0 && System.getenv("PS4RT_FRAMES_AHEAD")==null);
                 check("1".equals(System.getenv("PS4RT_COMPAT")));
                 check("0".equals(System.getenv("PS4RT_ASYNC_PRESENT")));
                 Files.write(signal.toPath(),"track=system pending=0".getBytes(StandardCharsets.US_ASCII));
                 break;
             case "confirm":
                 check(!store.prefs.getBoolean("hotTrial",false) && "system".equals(session.value("stable")));
-                check(updates.resolve(true,false).getParentFile().getName().equals("v16-7"));
+                check(updates.resolve(true,false).getParentFile().getName().equals("v17-7"));
                 stage(8,true);
                 session.prepare(new StartupPolicy.Plan("system",false));
                 check(!"1".equals(System.getenv("PS4RT_COMPAT")));
+                check(StartupSession.relayFps==45 && "3".equals(System.getenv("PS4RT_FRAMES_AHEAD")));
+                check("1".equals(System.getenv("PS4RT_ASYNC_PRESENT")));
+                check(System.getenv("PS4RT_ENGINE_FPS")==null && System.getenv("PS4RT_PRESENT_LIMIT")==null);
                 check(!signal.exists());
                 session.vulkan("synthetic startup failure",true);
                 break;
             case "rollback":
-                check(updates.resolve(false,false).getParentFile().getName().equals("v16-7"));
+                check(updates.resolve(false,false).getParentFile().getName().equals("v17-7"));
                 check(store.prefs.getInt("hotFailed",0)==8);
                 check(stage(9,false).isDirectory());
                 break;
             case "cleanup":
-                check(Arrays.equals(nativeRoot.list(), new String[]{"v16-7"}));
+                check(Arrays.equals(nativeRoot.list(), new String[]{"v17-7"}));
                 check(updates.resolve(true,false).isFile());
                 break;
             default: throw new AssertionError("Unknown phase");
