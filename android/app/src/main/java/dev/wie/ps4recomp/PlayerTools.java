@@ -33,7 +33,7 @@ final class PlayerTools {
     }
 
     private void cancel(SaveArchive candidate) {
-        if (pending.take(candidate))
+        if (a.canUpdate() && pending.take(candidate))
             task("正在取消…", () -> { candidate.discard(); return "已取消导入"; });
     }
     private static volatile boolean transferring;
@@ -77,7 +77,9 @@ final class PlayerTools {
             File target = media ? root : GameLocation.shared(a);
             if (target == null) { home("目标存储不可用，请检查空间或切回默认目录"); return; }
             String change = GameArchive.ready(target) ? "目标目录已有游戏数据。" :
-                    "此位置暂无完整数据，切换后需要重新导入 GameData.zip。";
+                    a.getString(R.string.local_game_archive).isEmpty()
+                    ? "此位置暂无完整数据，请手动传输 guest_image.bin 和 app0 目录（含原始 sce_sys/param.sfo）。"
+                    : "此位置暂无完整数据，切换后需要重新导入 GameData.zip。";
             confirm("切换游戏数据位置？", target.getPath() + "\n\n" + change
                     + "原目录保持不变，两个目录共用存档。Android/media 中的资源可能对其他应用可见。", () -> {
                 if (!a.canUpdate()) return;

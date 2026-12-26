@@ -378,6 +378,13 @@ public class MainActivity extends SDLActivity {
                 android.util.Log.w("GraphicsBoot", "Unable to restore previous profile");
             }
         }
+        if (!StartupSession.running) {
+            // Finish before SDL can load a guest library or consume a trial slot.
+            startActivity(new android.content.Intent(this, StartupActivity.class));
+            finish();
+            super.onCreate(null);
+            return;
+        }
         guidePrefs = getSharedPreferences(PREFS_GUIDE, MODE_PRIVATE);
         String initialScale = System.getenv(SCALE_ENV);
         int fallback = SCALE_KEYS[SCALE_FIT_16X9].equals(initialScale) ? SCALE_FIT_16X9
@@ -386,8 +393,7 @@ public class MainActivity extends SDLActivity {
                 guidePrefs.getInt(KEY_DISPLAY_SCALE, fallback)));
         publishWindowScale();
         super.onCreate(savedInstanceState);
-        if (!StartupSession.running || mBrokenLibraries) {
-            if (!StartupSession.running) startActivity(new android.content.Intent(this, StartupActivity.class));
+        if (mBrokenLibraries) {
             finish();
             return;
         }

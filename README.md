@@ -360,6 +360,14 @@ Replace `<applicationId>` with the installed package name (for example, `dev.wie
 
 The optional second game directory is `/sdcard/Android/media/<applicationId>/MoonDwellers/`. Keep `render_scale.txt` beside the active `app0/`. Saves remain in the default directory. Keep the generated image beside `app0/` when the guest opens `guest_image.bin` relative to the base directory. Existing installations using a different runtime may have a different layout. Leave working data and saves in place during an APK update.
 
+For a **debug APK** on a development device, save and exit first. From the repository root run:
+
+```sh
+ANDROID_SERIAL='your-device-serial' AP0_DIR=/path/to/app0 PS4RECOMP_OUT_DIR=/path/to/build-android bash android/scripts/install_android.sh
+```
+
+The script reinstalls the debug APK and writes the generated image beside `app0/` in the selected external directory. It does not migrate earlier private copies. On an unpaired build, you can also transfer those two inputs manually to the path shown by the launcher and recheck. Keep the original `app0/sce_sys/param.sfo`.
+
 ### Release, R8, & CI Notes
 - **GitHub CI** compiles and verifies an unsigned, **non-playable** Java/R8 shell against real SDL glue (`test_release_apk.py`). It never fetches, builds, or publishes BYOG data, translated guest code, or playable APKs.
 - **Signing**: Local release signing requires all four variables (`SRW_RELEASE_KEYSTORE`, `SRW_RELEASE_STORE_PASSWORD`, `SRW_RELEASE_KEY_ALIAS`, `SRW_RELEASE_KEY_PASSWORD`); keep keystores outside the repository.

@@ -97,7 +97,12 @@ python3 -B -m unittest discover -s android/scripts -p 'test_release_apk.py'
 
 The host runner checks the SHA-256 of JSON-java 20240303. Set `JSON_JAR` to a cached copy to run offline. It generates an ephemeral test key and synthetic metadata, APK bytes and module fixtures. The native runner exercises the production configuration reader and dense range manager, then cross-compiles both ARM64 Vulkan tests. Its intentional oversized request must fail. The gradual 32 MiB case must succeed within 63 MiB including retired buffers.
 
-For a disposable Android emulator, set `SDL3_SRC` to the pinned SDL 3.2.24 checkout. The runner refuses an existing test package, installs only the asset-free debug package and its instrumentation, and removes both on completion. Four separate processes test save export, import and restore, signed trial activation, a synthetic watchdog confirmation, a simulated startup failure, rollback and abandoned staging cleanup. The test never loads a synthetic library.
+For a disposable Android emulator, set `SDL3_SRC` to the pinned SDL 3.2.24 checkout. The runner refuses an existing test package, installs only the asset-free debug package and its instrumentation, and removes both on completion. The tests use synthetic data and never load a fixture library.
+
+- Stage an image and a title tree through the debug installer helper. Read both the default and media locations through the app UID.
+- Exercise direct Activity restoration with a cached GPU plan and missing or mismatched title metadata. The Gradle task stages a copy of SDL Java glue with an early return after Android's base onCreate when the activity is already finishing. Neither the SDL checkout nor its native library changes. The test checks that the launcher opens before SDL initialization.
+- Exercise Cancel and Back while idle or busy, plus destruction with an outstanding save preview. Verify cleanup and preservation of live saves.
+- Enter through the settings shortcut with absent and previous-version update state. Activate a signed trial and check both module paths in the next process. Exercise save export, import, restore, watchdog confirmation, failure, rollback and abandoned staging cleanup.
 
 ```sh
 bash android/scripts/test_launcher_emulator.sh emulator-5554

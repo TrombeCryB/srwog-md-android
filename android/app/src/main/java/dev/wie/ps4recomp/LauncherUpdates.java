@@ -25,14 +25,22 @@ final class LauncherUpdates {
     private volatile int epoch;
     private boolean closed;
 
-    LauncherUpdates(StartupActivity a) { this.a = a; store = new UpdateStore(a); modules = new NativeUpdates(a); }
+    LauncherUpdates(StartupActivity a) {
+        this.a = a;
+        store = new UpdateStore(a);
+        modules = new NativeUpdates(a);
+        // The settings shortcut can offer an update without passing through start().
+        if (!StartupSession.running) {
+            store.prepare();
+            modules.prepare();
+        }
+    }
 
     // Leave cleanup continuations queued. The invalid epoch prevents UI or slot changes.
     void close() { closed = true; epoch++; network.shutdown(); }
     private boolean current(int token) { return !closed && token == epoch && !a.isFinishing(); }
 
     void start(boolean manual, boolean updateMenu, boolean runtimeMenu) {
-        if (!StartupSession.running) { store.prepare(); modules.prepare(); }
         if (runtimeMenu) { runtime(); return; }
         if (updateMenu) { panel(""); return; }
         InstallerArtifact.clean(a.getCacheDir());
