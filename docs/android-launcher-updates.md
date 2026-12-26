@@ -1,10 +1,14 @@
-# Android launcher 1.7.0
+# Android launcher 1.8.0
 
 ## Updating an existing local build
 
 Install a higher version code with the same package and signing certificate. Do not uninstall or clear storage. The installer keeps the existing app directories. The launcher checks for the existing game files before requesting an archive. A 1.2.0 user needs one manual upgrade to get the updater.
 
 On builds with a configured channel, use 下载运行环境 on the home screen, the game data import screen, the graphics recovery screen or the update panel. Launchers that support shortcuts also show it when the icon is long-pressed. A matching cached update opens directly. Otherwise the launcher checks the signed feed. Choose 离线导入清单 for offline use, then select the matching ZIP. The home screen appears by default. Direct start is opt-in. Recovery still takes priority after failed launches. A notification about a newer APK can be deferred. The automatic check runs before normal import, GPU probing and SDL initialization, at most once per six hours. It has a 1.6 second foreground budget. A slow response can be staged for the next launch. Automatic checking can be disabled. No report is sent by this check.
+
+## Launcher and field manual in 1.8
+
+The home screen, recovery controls and offline manual reuse the command wheel's plate renderer. The launcher selects the import or launch action according to the local data check. The runtime download entry remains conditional on a configured update channel. The manual is available before importing data and from both the in-game wheel and pause screen. Its seven chapters cover touch, wheel commands, controller layouts, saving and loading, backups and funds, display tuning, and troubleshooting. These changes require an APK upgrade. The packaged native runtime remains at revision 6.
 
 ## Presentation and troubleshooting in 1.7
 
@@ -59,7 +63,7 @@ python3 android/scripts/sign_launcher_update.py "$APK" "$OUT/update.json" \
 
 ## Signed native snapshots
 
-1.7.0 (code 17), 1.6.0 (code 16) and 1.5.0 (code 15) bundle runtime revision 6, including the ARM64 alignment fix. 1.4.0 (code 13) originally bundled revision 1. A signed manifest can include a native snapshot for exactly that launcher version and arm64-v8a. Set NativeUpdates.BASELINE to the revision packaged with that launcher. An identical baseline is never downloaded automatically. Older launchers ignore the extra manifest field and can still offer the newer APK.
+1.8.0 (code 18), 1.7.0 (code 17), 1.6.0 (code 16) and 1.5.0 (code 15) bundle runtime revision 6, including the ARM64 alignment fix. 1.4.0 (code 13) originally bundled revision 1. A signed manifest can include a native snapshot for exactly that launcher version and arm64-v8a. Set NativeUpdates.BASELINE to the revision packaged with that launcher. An identical baseline is never downloaded automatically. Older launchers ignore the extra manifest field and can still offer the newer APK.
 
 For a compatible fix, keep the base APK and its version code, package a complete set of the three ARM64 libraries, and increment both revision counters. For a settings-only change, increment only the manifest revision and retain the same snapshot metadata so users who missed it can still update. Use immutable HTTPS asset URLs. Example for a future release, using a fresh output directory and a verified matching launcher:
 

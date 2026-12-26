@@ -10,7 +10,7 @@
 
 [![Platform](https://img.shields.io/badge/Platform-Android%20ARM64%20(API%2026%2B)-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com/)
 [![Graphics](https://img.shields.io/badge/Renderer-Vulkan%20%2B%20Turnip%201.4.370-AC162C?style=flat-square&logo=vulkan&logoColor=white)](https://www.vulkan.org/)
-[![Release](https://img.shields.io/badge/Android-1.7.0%20Launcher-0A66C2?style=flat-square)](#launcher-170)
+[![Release](https://img.shields.io/badge/Android-1.8.0%20Launcher-0A66C2?style=flat-square)](#launcher-180)
 [![APK](https://img.shields.io/badge/APK-Separate%20game%20data-6F42C1?style=flat-square)](#build-a-local-byog-copy)
 [![BYOG](https://img.shields.io/badge/Assets-BYOG%20Only%20(Zero%20Copyrighted%20Data)-D97706?style=flat-square)](#legal--non-commercial-study-disclaimer)
 [![License](https://img.shields.io/badge/License-GPL--2.0-blue?style=flat-square)](LICENSE)
@@ -27,12 +27,13 @@
 
 <a id="launcher-150"></a>
 <a id="launcher-170"></a>
+<a id="launcher-180"></a>
 
-## 1.7.0 · 画质与存档 / 画質とセーブ / 화질 및 저장 데이터 / Graphics and saves
+## 1.8.0 · 启动器与操作指南 / ランチャーと操作ガイド / 런처와 조작 가이드 / Launcher and field manual
 
 [简体中文](#zh-cn) · [日本語](#ja) · [한국어](#ko) · [English](#en) · [Update protocol](docs/android-launcher-updates.md)
 
-**1.7.0 APK** · 直接覆盖安装，保留数据 · データを消さずに上書きインストール · 기존 앱을 삭제하지 않고 덮어 설치 · Install over the existing app with the same signing key.
+**1.8.0 APK** · 直接覆盖安装，保留数据 · データを消さずに上書きインストール · 기존 앱을 삭제하지 않고 덮어 설치 · Install over the existing app with the same signing key.
 
 <details>
 <summary>1.4.0 / 1.3.0 · 历史版本 / 以前のバージョン / 이전 버전 / Previous releases</summary>
@@ -94,9 +95,9 @@
 
 适用于支持 Vulkan 的 Android 8.0 及以上 ARM64 设备。请自备合法持有的游戏数据。APK 与数据包分开存放，[构建与数据目录](#build-a-local-byog-copy)见下文。四语说明不改变游戏内语言。
 
-### 1.7.0 · 从哪里打开新功能
+### 1.8.0 · 从哪里打开新功能
 
-先保存并退出游戏，长按桌面图标，选择 **画质与存档**。如果桌面不支持快捷方式，也可以从数据导入页或图形恢复页进入画质和存档管理。
+启动页沿用游戏轮盘的蓝色切角面板。点左侧按钮启动游戏或导入数据，在右侧打开设置。启动页和轮盘的 **操作指南** 共用七章离线说明书。开启直进游戏后，长按桌面图标选择 **画质与存档** 可重新进入设置。
 
 - **画质与帧率**　可选自动、性能（720p）、均衡（900p）或高清（1080p）。可单独调整纹理过滤、锐化、着色器预热和异步呈现。打开帧率显示后点「保存设置」，下次启动生效。骁龙 870 可先试性能档。
 - **送显上限**　在「画质与帧率」选择原帧率、30、45 或 60 FPS。默认直出。开启后分别显示渲染和送显帧率，游戏仍按原节奏运行。额外合成可能增大开销。兼容模式会暂停限帧和调优。
@@ -105,7 +106,7 @@
 - **存档管理**　导出单个存档或全部存档，导入本安卓版的 ZIP 时可预览冲突、确认覆盖并恢复上一次备份。卸载前请把 ZIP 保存到应用目录之外。
 - **游戏数据位置**　可在默认目录与 `Android/media` 间切换。两处共用存档，游戏资源不会自动迁移。新目录为空时需重新导入 `GameData.zip`。
 - **地图操作**　直接触控模式下，双指张开放大、捏合缩小，双指轻点仍为 ×。
-- **下载运行环境**　1.7.0 已内置第 6 版运行库，包含骁龙 870 启动时的内存对齐修复。仅配置了更新渠道的版本会显示下载入口，可长按图标或在恢复页检查。服务器支持时可断点续传。
+- **下载运行环境**　1.8.0 已内置第 6 版运行库，包含骁龙 870 启动时的内存对齐修复。仅配置了更新渠道的版本会显示下载入口，可长按图标或在恢复页检查。服务器支持时可断点续传。
 
 ### 1.1.1 · 启动闪退怎么办
 
@@ -121,7 +122,7 @@
 | 操作 | 用法 |
 |---|---|
 | 标准手柄 | 使用 Android 原生手柄模式。按实体位置映射，下 A＝×、右 B＝○、左 X＝□、上 Y＝△。Start 对应 OPTIONS，Select 对应触摸板按下。支持十字键、双摇杆、L1/R1、模拟 L2/R2 和 L3/R3。触屏可随时接管。 |
-| 虚拟按键 | 默认关闭。打开右侧轮盘，向上滑到第 9 项「虛擬按鍵」。开启后在轮盘下方调整透明度，收起轮盘即可使用固定布局的双摇杆和按键。支持同时按键。游戏画面的点击、双击、长按和拖动手势暂停，关闭后恢复。 |
+| 虚拟按键 | 默认关闭。打开右侧轮盘，向上滑到第 9 项「虛擬按鍵」。开启后在轮盘下方调整透明度，收起轮盘即可使用可调整布局的双摇杆和按键。支持同时按键。游戏画面的点击、双击、长按和拖动手势暂停，关闭后恢复。 |
 | 双击确认 | 在游戏画面同一位置快速轻点两次，直接按一次 ○，无需对准光标。第一下若已确认，第二下不会再确认。要改选其他行，请先单击，等高亮移到该行再点。 |
 | 地图与摇杆 | 单击以手指按下的位置为准。点当前光标或其边缘相当于按 ○，点其他机体或地格会先移动光标，到位后确认。按住画面任意位置设定隐形左摇杆中心，拖动控制方向，回到中心或松手停止。拖动后松手不会确认。 |
 | 菜单与武器 | 地图指令、整备主菜单、战斗行动和武器列表支持整行点击。点其他行只移动高亮，点高亮行相当于按 ○。辅助机体与反击的行动菜单都能直接点选「变更武器」。灰色项目可查看，能否使用由游戏判定。 |
@@ -137,9 +138,9 @@
 
 Vulkan 対応の Android 8.0 以上の ARM64 端末が対象です。ご自身で正規に入手したゲームデータを APK とは別に用意してください。[ビルドとデータの配置](#build-a-local-byog-copy)を参照してください。このガイドの言語を選んでもゲーム内の言語は変わりません。
 
-### 1.7.0 · 新機能の使い方
+### 1.8.0 · 新機能の使い方
 
-セーブしてゲームを終了し、ホーム画面でアイコンを長押しして **画质与存档** を選びます。ショートカットが使えない場合は、データの取り込み画面や復旧画面からも画質設定とセーブ管理を開けます。
+起動画面はゲーム内ホイールと共通のパネルを使います。左側で起動またはデータの取り込み、右側で設定を行います。起動画面またはホイールの **操作指南** で全7章のオフラインガイドを開けます。直接起動を有効にした場合は、アプリアイコンを長押しして **画质与存档** を選びます。
 
 - **画质与帧率**　自動、軽量（720p）、標準（900p）、高画質（1080p）から選びます。異方性フィルタリング、シャープネス、シェーダーの事前準備、非同期表示、FPS 表示を個別に変更できます。「保存设置」で保存すると次回起動時に反映されます。
 - **送显上限**　標準、30、45、60 FPS から選びます。ゲーム進行速度は変えずに表示頻度を制限します。合成負荷が増える場合があります。互換モードでは制限と調整が無効になります。
@@ -164,7 +165,7 @@ Vulkan 対応の Android 8.0 以上の ARM64 端末が対象です。ご自身�
 | 項目 | 操作方法 |
 |---|---|
 | ゲームパッド | Android 標準のゲームパッドモードを使います。下の A は ×、右の B は ○、左の X は □、上の Y は △ です。Start は OPTIONS、Select はタッチパッドの押し込みに対応します。方向キー、左右スティック、L1/R1、アナログ L2/R2、L3/R3 が使えます。画面に触れるとタッチ操作に戻ります。 |
-| バーチャルパッド | 初期設定はオフです。右のホイールを上にスワイプし、9 番目の「虛擬按鍵」をオンにします。ホイールの下で透明度を調整し、閉じると固定配置の左右スティックとボタンで操作できます。同時押しに対応します。オフにすると画面タップ、ダブルタップ、長押し、ドラッグ操作に戻ります。 |
+| バーチャルパッド | 初期設定はオフです。右のホイールを上にスワイプし、9 番目の「虛擬按鍵」をオンにします。ホイールの下で透明度を調整し、閉じると配置を変更できる左右スティックとボタンで操作できます。同時押しに対応します。オフにすると画面タップ、ダブルタップ、長押し、ドラッグ操作に戻ります。 |
 | ダブルタップで決定 | ゲーム画面の同じ場所を素早く2回タップすると、カーソルの位置にかかわらず ○ を1回押せます。最初のタップで決定した場合、2回目は無効です。別の行を選ぶには、1回タップしてハイライトが移ってから、もう一度タップします。 |
 | マップとスティック | タップは最初に指が触れた位置で判定します。カーソルの中央や縁をタップすると ○ で決定します。別の機体やマスでは、カーソルが移動してから決定します。画面に触れた位置が見えない左スティックの中心です。ドラッグで移動し、中心に戻すか指を離すと止まります。ドラッグ後に指を離しても決定されません。 |
 | メニューと武器 | マップコマンド、インターミッションのメインメニュー、戦闘時の行動選択、武器一覧では行のどこでもタップできます。別の行をタップすると選択が移り、選択中の行をタップすると ○ で決定します。援護機と反撃の行動メニューでは「武器変更」を直接タップできます。グレーの武器も詳細を確認できますが、使用条件はゲームに従います。 |
@@ -180,9 +181,9 @@ Vulkan 対応の Android 8.0 以上の ARM64 端末が対象です。ご自身�
 
 Vulkan을 지원하는 Android 8.0 이상 ARM64 기기가 필요합니다. 정식으로 소유한 게임 데이터를 APK와 별도로 준비하세요. [빌드 및 데이터 배치](#build-a-local-byog-copy)를 참고하세요. 안내서의 언어를 바꿔도 게임 내 언어는 바뀌지 않습니다.
 
-### 1.7.0 · 새 기능 사용법
+### 1.8.0 · 새 기능 사용법
 
-저장 후 게임을 종료하고 홈 화면에서 아이콘을 길게 눌러 **画质与存档** 을 선택하세요. 바로가기를 지원하지 않는 기기에서는 데이터 가져오기 화면이나 복구 화면에서도 화질 설정과 저장 데이터 관리를 열 수 있습니다.
+런처에 게임 내 휠과 같은 패널을 적용했습니다. 왼쪽에서 게임을 시작하거나 데이터를 가져오고 오른쪽에서 설정을 엽니다. 런처와 휠의 **操作指南** 에서 7개 장으로 구성된 오프라인 설명서를 볼 수 있습니다. 바로 시작을 켠 경우 앱 아이콘을 길게 눌러 **画质与存档** 을 선택하세요.
 
 - **画质与帧率**　자동, 성능(720p), 균형(900p), 고화질(1080p) 중에서 선택하세요. 이방성 필터링, 선명도, 셰이더 사전 준비, 비동기 화면 표시와 FPS 표시를 조절할 수 있습니다. ‘保存设置’를 누르면 다음 실행부터 적용됩니다.
 - **送显上限**　기본 출력 또는 30, 45, 60 FPS를 선택합니다. 게임 진행 속도는 그대로 유지합니다. 추가 합성 비용이 생길 수 있으며 호환 모드에서는 제한과 조정이 해제됩니다.
@@ -207,7 +208,7 @@ Vulkan을 지원하는 Android 8.0 이상 ARM64 기기가 필요합니다. 정�
 | 항목 | 조작법 |
 |---|---|
 | 게임패드 | Android 표준 게임패드 모드를 사용하세요. 아래 A는 ×, 오른쪽 B는 ○, 왼쪽 X는 □, 위 Y는 △입니다. Start는 OPTIONS, Select는 터치패드 클릭에 해당합니다. 방향키, 양쪽 스틱, L1/R1, 아날로그 L2/R2, L3/R3을 지원합니다. 화면을 터치하면 터치 조작으로 돌아갑니다. |
-| 가상 패드 | 기본값은 꺼짐입니다. 오른쪽 휠을 위로 밀어 9번째 항목인 ‘虛擬按鍵’을 켜세요. 휠 아래에서 투명도를 조절하고 휠을 닫으면 고정된 두 스틱과 버튼을 사용할 수 있습니다. 여러 버튼을 동시에 누를 수 있습니다. 끄면 게임 화면 탭, 두 번 탭, 길게 누르기, 드래그가 다시 작동합니다. |
+| 가상 패드 | 기본값은 꺼짐입니다. 오른쪽 휠을 위로 밀어 9번째 항목인 ‘虛擬按鍵’을 켜세요. 휠 아래에서 투명도를 조절하고 휠을 닫으면 위치를 조절할 수 있는 두 스틱과 버튼을 사용할 수 있습니다. 여러 버튼을 동시에 누를 수 있습니다. 끄면 게임 화면 탭, 두 번 탭, 길게 누르기, 드래그가 다시 작동합니다. |
 | 두 번 탭해 확정 | 게임 화면의 같은 곳을 빠르게 두 번 탭하면 커서 위치와 관계없이 ○ 버튼을 한 번 누릅니다. 첫 탭으로 이미 확정했다면 두 번째 탭은 무시됩니다. 다른 행을 선택하려면 한 번 탭하고 강조 표시가 옮겨간 뒤 다시 탭하세요. |
 | 지도와 스틱 | 처음 손가락이 닿은 위치를 기준으로 탭을 인식합니다. 커서의 가운데나 가장자리를 탭하면 ○ 버튼을 누른 것처럼 선택이 확정됩니다. 다른 기체나 칸을 탭하면 커서가 이동한 뒤 선택이 확정됩니다. 화면에 처음 손가락을 댄 곳이 보이지 않는 왼쪽 스틱의 중심입니다. 드래그하면 이동하고, 중심으로 돌아오거나 손을 떼면 멈춥니다. 드래그 후 손을 떼도 선택이 확정되지 않습니다. |
 | 메뉴와 무기 | 맵 명령, 인터미션 메인 메뉴, 전투 행동 선택, 무기 목록에서는 행 전체를 탭할 수 있습니다. 다른 행을 탭하면 강조 표시만 이동하고, 강조된 행을 탭하면 ○ 버튼처럼 선택이 확정됩니다. 지원 기체와 반격 행동 메뉴에서 무기 변경을 직접 탭할 수 있습니다. 회색 항목도 살펴볼 수 있으며 사용 가능 여부는 게임에서 결정합니다. |
@@ -223,9 +224,9 @@ Vulkan을 지원하는 Android 8.0 이상 ARM64 기기가 필요합니다. 정�
 
 Use a Vulkan-capable ARM64 device running Android 8.0 or later. Supply your own legally obtained game data separately from the APK. See [local builds and data layout](#build-a-local-byog-copy). These translations cover the guide only. The game keeps its original language.
 
-### 1.7.0 · Getting started
+### 1.8.0 · Getting started
 
-Save and exit the game. Long-press the app icon and choose **画质与存档**. If your launcher lacks shortcuts, the data import and recovery screens also offer graphics and save controls.
+The launcher shares the in-game wheel’s panel style. Start the game or import data on the left and open settings on the right. Select **操作指南** on the launcher or wheel to read the seven offline chapters. With direct start enabled, long-press the app icon and choose **画质与存档** to return to settings.
 
 - **画质与帧率** — Choose Auto, Performance (720p), Balanced (900p) or HD (1080p). Adjust anisotropic filtering, sharpening, shader warm-up, asynchronous presentation and the FPS overlay. Tap **保存设置** to apply on the next launch.
 - **送显上限** — Keep direct presentation or cap output at 30, 45 or 60 FPS. The overlay separates renderer FPS from output swaps. This leaves game timing unchanged and adds a composition pass. Compatibility mode disables the cap and tuning.
@@ -250,7 +251,7 @@ A separate process checks system Vulkan features and surface formats before the 
 | Control | How to use it |
 |---|---|
 | Standard gamepad | Use Android gamepad mode. Buttons follow physical positions. Bottom A = ×, right B = ○, left X = □, top Y = △. Start maps to OPTIONS and Select to the touchpad click. The D-pad, both sticks, L1/R1, analog L2/R2 and L3/R3 are supported. Touch the screen to return to touch controls. |
-| Virtual controller | Off by default. Swipe up in the right wheel to turn on item 9, **虛擬按鍵**. Adjust transparency below the wheel, then close it to use the fixed twin sticks and buttons. You can hold multiple buttons together. Turn it off to restore taps, double taps, holds and drags on the game screen. |
+| Virtual controller | Off by default. Swipe up in the right wheel to turn on item 9, **虛擬按鍵**. Adjust transparency below the wheel, then close it to use the customizable twin sticks and buttons. You can hold multiple buttons together. Turn it off to restore taps, double taps, holds and drags on the game screen. |
 | Double-tap to confirm | Double-tap the same spot on the game screen to press ○ once, even away from the cursor. If the first tap already confirmed, the second is ignored. To choose a different row, tap it once and wait for the highlight to move before tapping again. |
 | Map and left stick | Taps use the point where your finger first touches the screen. Tap the cursor or its edge to press ○. Tap another unit or tile to move the cursor and confirm on arrival. Touch anywhere on the game surface to set the center of an invisible analog stick. Drag to steer. Return to center or lift to stop. Lifting after a drag never confirms. |
 | Menus and weapons | Tap anywhere along a row in the map commands, main intermission menu, battle actions or weapon list. Tapping another row only moves the highlight. Tap the highlighted row to confirm with ○. Tap Change Weapon in either the support unit or counterattack action menu. You can inspect grey entries. The game determines which ones are available. |

@@ -188,7 +188,7 @@ public final class LauncherCheck extends Instrumentation {
                 break;
             case "confirm":
                 check(!store.prefs.getBoolean("hotTrial",false) && "system".equals(session.value("stable")));
-                check(updates.resolve(true,false).getParentFile().getName().equals("v17-7"));
+                check(updates.resolve(true,false).getParentFile().getName().equals("v18-7"));
                 stage(8,true);
                 session.prepare(new StartupPolicy.Plan("system",false));
                 check(!"1".equals(System.getenv("PS4RT_COMPAT")));
@@ -199,12 +199,12 @@ public final class LauncherCheck extends Instrumentation {
                 session.vulkan("synthetic startup failure",true);
                 break;
             case "rollback":
-                check(updates.resolve(false,false).getParentFile().getName().equals("v17-7"));
+                check(updates.resolve(false,false).getParentFile().getName().equals("v18-7"));
                 check(store.prefs.getInt("hotFailed",0)==8);
                 check(stage(9,false).isDirectory());
                 break;
             case "cleanup":
-                check(Arrays.equals(nativeRoot.list(), new String[]{"v17-7"}));
+                check(Arrays.equals(nativeRoot.list(), new String[]{"v18-7"}));
                 check(updates.resolve(true,false).isFile());
                 break;
             default: throw new AssertionError("Unknown phase");

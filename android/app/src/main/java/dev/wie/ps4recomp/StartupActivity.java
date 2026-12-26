@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.*;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.*;
 import android.view.*;
 import android.widget.*;
@@ -216,7 +215,7 @@ public final class StartupActivity extends Activity {
             }
         } catch (RuntimeException ignored) { /* Some launchers lack shortcuts. */ }
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(0xff091625);
+        scroll.setBackground(new LauncherHud.Sky());
         scroll.setFillViewport(true);
         column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
@@ -354,37 +353,16 @@ public final class StartupActivity extends Activity {
         column.removeAllViews();
         homeMarker = null;
         boolean ready = GameArchive.ready(GameLocation.current(this));
-        label("超级机器人大战 OG   /   月之民", 22, Color.WHITE).setTypeface(Typeface.DEFAULT_BOLD);
-        label("v" + BuildConfig.VERSION_NAME + "    ·    " + (ready ? "游戏数据已就绪" : "尚未导入游戏数据"),
-                13, 0xff81e4f4);
-        LinearLayout start = row();
-        homeMarker = start;
-        button(start,ready ? "开始游戏" : "导入游戏数据",true,v -> begin());
-        button(start,"操作指南",false,v -> ControlsHelp.show(this));
-        tools.buttons();
-        LinearLayout control = row();
-        button(control, "操作设置", false, v -> controls());
-        button(control, "资金修改器", false, v -> tools.funds());
-        LinearLayout support = row();
-        button(support,"图形与启动",false,v -> { manual=true; begin(); });
-        button(support,"更新与反馈",false,v -> updates.panel(""));
-        LinearLayout data = row();
-        updates.runtimeEntry(data,false);
-        tools.locationButton(data);
-        CheckBox auto = new CheckBox(this);
-        auto.setText("下次启动直接进入游戏");
-        auto.setTextColor(0xffd8eeff);
-        auto.setChecked(session.prefs.getBoolean("directStart",false));
-        auto.setOnCheckedChangeListener((v,checked) ->
-                session.prefs.edit().putBoolean("directStart",checked).apply());
-        LinearLayout options=new LinearLayout(this);
-        options.setGravity(Gravity.CENTER);
-        options.addView(auto);
-        column.addView(options);
+        homeMarker = new LauncherDeck(this,session,ready);
+        column.addView(homeMarker,new LinearLayout.LayoutParams(
+                Math.min(dp(1100),getResources().getDisplayMetrics().widthPixels-dp(40)),
+                LinearLayout.LayoutParams.WRAP_CONTENT));
         ((ScrollView)column.getParent()).scrollTo(0,0);
     }
 
-    private void controls() {
+    void diagnostics() { manual = true; begin(); }
+
+    void controls() {
         column.removeAllViews();
         label("操作设置",22,Color.WHITE);
         label("从屏幕右侧向内滑动打开轮盘，可随时切换输入模式。",14,0xffaccade);
@@ -472,11 +450,7 @@ public final class StartupActivity extends Activity {
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
 
     TextView label(String text, int size, int color) {
-        TextView t = new TextView(this);
-        t.setText(text);
-        t.setTextSize(size);
-        t.setTextColor(color);
-        t.setGravity(Gravity.CENTER);
+        TextView t = LauncherHud.text(this,text,size,color);
         t.setPadding(0, dp(4), 0, dp(4));
         column.addView(t);
         return t;
@@ -491,18 +465,7 @@ public final class StartupActivity extends Activity {
     }
 
     void button(LinearLayout row, String text, boolean primary, View.OnClickListener click) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setAllCaps(false);
-        b.setTextSize(15);
-        b.setTextColor(primary ? 0xff082032 : Color.WHITE);
-        b.setPadding(dp(3), 0, dp(3), 0);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(10));
-        bg.setColor(primary ? 0xff81e4f4 : 0xff1b354e);
-        b.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x55ffffff), bg, null));
-        b.setOnClickListener(click);
+        Button b = LauncherHud.button(this,text,primary,click);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(48), 1);
         lp.setMargins(dp(4), 0, dp(4), 0);
         row.addView(b, lp);

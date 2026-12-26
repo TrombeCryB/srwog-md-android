@@ -53,7 +53,10 @@ final class PlayerTools {
 
     void buttons() {
         if (StartupSession.running) return;
-        LinearLayout row = a.row();
+        buttons(a.row());
+    }
+
+    void buttons(LinearLayout row) {
         a.button(row, "画质与帧率", false, v -> { if (a.canUpdate()) graphics(); });
         a.button(row, "存档管理", false, v -> { if (a.canUpdate()) saves(""); });
     }
@@ -70,11 +73,11 @@ final class PlayerTools {
         a.button(a.row(), "返回启动页", true, v -> a.returnToLauncher());
     }
 
-    void locationButton() { locationButton(a.row()); }
+    void locationButton() { locationButton(a.row(),false); }
 
-    void locationButton(LinearLayout line) {
+    void locationButton(LinearLayout line,boolean compact) {
         boolean media = GameLocation.media(a);
-        a.button(line, "数据位置  ·  " + (media ? "Android/media" : "默认目录"), false, v -> {
+        a.button(line, compact ? "数据位置" : "数据位置  ·  " + (media ? "Android/media" : "默认目录"), false, v -> {
             if (!a.canUpdate()) return;
             File target = media ? root : GameLocation.shared(a);
             if (target == null) { home("目标存储不可用，请检查空间或切回默认目录"); return; }
