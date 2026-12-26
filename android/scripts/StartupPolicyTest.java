@@ -12,6 +12,11 @@ public final class StartupPolicyTest {
                 1234, 1000000, 1000500);
     }
 
+    private static String gpu(String log) throws Exception {
+        return CrashFrames.gpu(new java.io.BufferedReader(new java.io.StringReader(log)),
+                1234, 1000000, 1000500);
+    }
+
     public static void main(String[] args) throws Exception {
         String caps = "|1|99|4206592|4206592|1|1|1|1|37";
         String q = "Adreno (TM) 840|5143" + caps;
@@ -33,6 +38,12 @@ public final class StartupPolicyTest {
         check(mali.choose(2, "system", "", false) == null);
         StartupPolicy vivo = new StartupPolicy("Adreno (TM) 650|5143|6050002|2149539840|4206592|4198528|0|0|0|1|37", true);
         check(!vivo.system && vivo.turnip && vivo.choose(4, "turnip", "", false) == null);
+        check(vivo.recoverGpu("turnip",false).driver.equals("turnip"));
+        check(mali.recoverGpu("system",true).driver.equals("system"));
+        check(adreno.recoverGpu("system",false).driver.equals("system"));
+        check(adreno.recoverGpu("system",true).driver.equals("turnip"));
+        check(adreno.recoverGpu("turnip",true).driver.equals("system"));
+        check(!adreno.choose(0,"","",false).gpuRecovery);
         check(vivo.canRetryPolicy(false, false, true, false));
         check(!vivo.canRetryPolicy(true, false, true, false));
         check(!vivo.canRetryPolicy(false, false, false, true));
@@ -42,6 +53,7 @@ public final class StartupPolicyTest {
             String[] fields = m.split("\\|");
             fields[i] = "0";
             StartupPolicy bad = new StartupPolicy(String.join("|", fields), true);
+            check(bad.recoverGpu("system",true)==null);
             check(!bad.system && !bad.missing.isEmpty() && bad.choose(0, "", "", false) == null);
         }
         check(new StartupPolicy(q.replace("|37", "|-3"), true)
@@ -71,6 +83,15 @@ public final class StartupPolicyTest {
         check(handled(both.replace("base=0x800000", "base=0x900000")).equals(handled(sig)));
         check(handled(host+sig.replace("1240 ", "1241 ")).equals(handled(sig)));
         check(handled(both.replace("libmain_compat.so", "private_file.txt")).equals(handled(sig)));
+        String fatal = "1000.100 1234 2345 F PS4RT_GPU: [Debug] vk_swapchain.cpp:230 Present: Assertion Failed! /secret/abc 0x123\n";
+        String error = "1000.099 1234 2345 E PS4RT_GPU: [Render.Vulkan] vk_queue.cpp:70 Submit: ErrorDeviceLost\n";
+        check(gpu(error+fatal).equals("\nGPU 严重错误位置  vk_swapchain.cpp:230\nGPU 错误位置  vk_queue.cpp:70\n最近 Vulkan 错误  ErrorDeviceLost"));
+        check(gpu(fatal.replace("1234 ","4321 ")).isEmpty());
+        check(gpu(fatal.replace("1000.100","0999.999")+error.replace("1000.099","1000.501")).isEmpty());
+        check(gpu(fatal.replace("PS4RT_GPU","PS4STDERR")+fatal.replace(" F "," I ")).isEmpty());
+        check(gpu(fatal.replace("vk_swapchain.cpp","/data/private/test.cpp")).isEmpty());
+        check(gpu(error.replace("ErrorDeviceLost","VK_ERROR_DEVICE_LOST")).endsWith("VK_ERROR_DEVICE_LOST"));
+        check(gpu(sig+host).isEmpty() && handled(fatal).isEmpty());
         File root = Files.createTempDirectory("startup-check").toRealPath().toFile();
         File save = new File(root, "saves/map.sav");
         File cache = new File(root, "cache/CUSA04712/first.spv");

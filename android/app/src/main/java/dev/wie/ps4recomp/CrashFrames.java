@@ -44,6 +44,43 @@ final class CrashFrames {
         return answer;
     }
 
+    // Match the Android GPU sink in log_android.cpp. Reports never contain the
+    // raw message, app paths, registers, thread IDs or arbitrary driver strings.
+    private static final Pattern GPU = Pattern.compile(
+            "^\\s*(\\d+)\\.(\\d{3})\\s+(\\d+)\\s+\\d+ ([EF]) PS4RT_GPU\\s*: (.*)$");
+    private static final Pattern SITE = Pattern.compile(
+            "^\\[[a-zA-Z0-9_.:]{1,60}\\] ([a-zA-Z0-9_+-]{1,64}\\.(?:cpp|c|cc|h|hpp|inl):\\d{1,6}) ");
+    private static final Pattern RESULT = Pattern.compile(
+            "\\b(?:e?Error(?:DeviceLost|OutOf(?:Host|Device)Memory|InitializationFailed|Unknown|"
+            + "InvalidShaderNV|FeatureNotPresent|FormatNotSupported|OutOfPoolMemory|FragmentedPool|"
+            + "SurfaceLostKHR|ValidationFailedEXT|OutOfDateKHR|ExtensionNotPresent)|"
+            + "VK_ERROR_(?:DEVICE_LOST|OUT_OF_(?:HOST|DEVICE)_MEMORY|FORMAT_NOT_SUPPORTED|"
+            + "INITIALIZATION_FAILED|INVALID_SHADER_NV|FEATURE_NOT_PRESENT|OUT_OF_DATE_KHR))\\b");
+
+    static String gpu(BufferedReader lines, int pid, long start, long end) throws IOException {
+        if (pid <= 0 || start <= 0 || end < start) return "";
+        String fatal = "", error = "", result = "";
+        for (String line; (line = lines.readLine()) != null;) {
+            if (line.length() > 8192) continue;
+            Matcher log = GPU.matcher(line);
+            if (!log.matches() || !log.group(3).equals(Integer.toString(pid))) continue;
+            long at;
+            try { at = Long.parseLong(log.group(1) + log.group(2)); }
+            catch (NumberFormatException ignored) { continue; }
+            if (at < start || at > end) continue;
+            String message = log.group(5);
+            Matcher site = SITE.matcher(message), code = RESULT.matcher(message);
+            if (site.find()) {
+                if ("F".equals(log.group(4))) fatal = site.group(1);
+                else error = site.group(1);
+            }
+            if (code.find()) result = code.group();
+        }
+        return (fatal.isEmpty() ? "" : "\nGPU 严重错误位置  " + fatal)
+                + (error.isEmpty() || error.equals(fatal) ? "" : "\nGPU 错误位置  " + error)
+                + (result.isEmpty() ? "" : "\n最近 Vulkan 错误  " + result);
+    }
+
     private static long number(ByteBuffer in) throws IOException {
         long n = 0;
         for (int shift = 0; shift < 64; shift += 7) {

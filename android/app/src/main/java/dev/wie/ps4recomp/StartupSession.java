@@ -60,6 +60,8 @@ final class StartupSession {
     private static void stable(SharedPreferences prefs, String driver, String source) {
         NativeUpdates.confirm(prefs.edit()).putBoolean("pending", false).putString("stable", driver)
                 .putBoolean("safe", prefs.getBoolean("tryingSafe", false))
+                .putBoolean("stableGpuRecovery",prefs.getBoolean("tryingGpuRecovery",false))
+                .putBoolean("gpuExit",false)
                 .putInt("failures", 0).remove("failed").putString("stage", "已通过启动检查")
                 .putString("actual", driver).putString("evidence", source).commit();
     }
@@ -115,6 +117,7 @@ final class StartupSession {
         if (running || !prefs.getBoolean("pending", false) || sample()) return;
         int reason = -1, status = 0;
         long crashAt = 0, selfExitAt = 0;
+        boolean gpuExit = false;
         if (Build.VERSION.SDK_INT >= 30) {
             try {
                 ActivityManager manager = app.getSystemService(ActivityManager.class);
@@ -125,7 +128,9 @@ final class StartupSession {
                     reason = exit.getReason();
                     status = exit.getStatus();
                     if (reason == 5) crashAt = exit.getTimestamp();
-                    if (reason == ApplicationExitInfo.REASON_EXIT_SELF && status == 1)
+                    if (reason == ApplicationExitInfo.REASON_EXIT_SELF && status == 23
+                            && !value("actual").isEmpty()) gpuExit = true;
+                    if (reason == ApplicationExitInfo.REASON_EXIT_SELF && (status == 1 || gpuExit))
                         selfExitAt = exit.getTimestamp();
                     break;
                 }
@@ -137,7 +142,7 @@ final class StartupSession {
         String summary = new Date(prefs.getLong("time", 0)) + " · " + last + " · "
                 + value("stage") + " · exit=" + reason + " status=" + status;
         SharedPreferences.Editor edit = prefs.edit().putBoolean("pending", false)
-                .putString("exit", summary).putLong("selfExitAt", selfExitAt);
+                .putString("exit", summary).putLong("selfExitAt", selfExitAt).putBoolean("gpuExit",gpuExit);
         if (failed) UpdateStore.rollback(prefs, edit);
         if (failed) edit.putLong("crashAt", crashAt).putInt("failures", failures()+1).putString("failed", value("actual"))
                 .putString("failure", summary);
@@ -155,7 +160,7 @@ final class StartupSession {
             String last = value("actual").isEmpty() ? value("requested") : value("actual");
             String summary = new Date() + " · " + last + " · " + detail;
             UpdateStore.rollback(prefs, edit);
-            edit.putBoolean("pending", false).putString("stage", "Vulkan 启动保护")
+            edit.putBoolean("pending", false).putBoolean("gpuExit",false).putString("stage", "Vulkan 启动保护")
                     .putInt("failures", failures()+1).putString("failed", last)
                     .putString("failure", summary).putString("exit", summary).remove("crashAt");
         }
@@ -166,11 +171,28 @@ final class StartupSession {
         String key = Build.FINGERPRINT + "/" + record;
         if (!value("identity").equals(key)) {
             prefs.edit().putString("identity", key).putString("probe", record).remove("stable").remove("failed")
-                    .remove("failures").remove("safe").commit();
+                    .remove("failures").remove("safe").putBoolean("gpuExit",false).remove("stableGpuRecovery").commit();
         }
     }
 
+    boolean gpuExit() {
+        // Older launchers only kept the formatted exit summary. Require the last
+        // actual attempt and renderer stage, never match a stale failure history.
+        if (prefs.contains("gpuExit")) return prefs.getBoolean("gpuExit",false);
+        return !value("actual").isEmpty() && "渲染器就绪，等待稳定显示".equals(value("stage"))
+                && value("exit").endsWith(" · 渲染器就绪，等待稳定显示 · exit=1 status=23");
+    }
+
+    StartupPolicy.Plan repair(StartupPolicy gpu) {
+        if (gpuExit()) return gpu.recoverGpu(value("actual"),prefs.getBoolean("tryingGpuRecovery",false));
+        String last = value("failed");
+        return gpu.choose(last.isEmpty() ? 0 : 1,last,"",false);
+    }
+
     StartupPolicy.Plan auto(StartupPolicy gpu) {
+        if (gpuExit()) return failures() >= 2 ? null : repair(gpu);
+        if (failures()==0 && prefs.getBoolean("stableGpuRecovery",false) && gpu.supports(value("stable")))
+            return new StartupPolicy.Plan(value("stable"),true,true);
         String failed = "加载运行库".equals(value("stage")) ? "" : value("failed");
         StartupPolicy.Plan plan = gpu.choose(failures(), failed, value("stable"), prefs.getBoolean("safe", false));
         return new UpdateStore(app).automatic(gpu, plan);
@@ -192,7 +214,9 @@ final class StartupSession {
         env("PS4_USE_TURNIP", StartupPolicy.TURNIP.equals(plan.driver) ? "1" : "0");
         // Never pass a Turnip cache to an alternate system driver (or vice versa).
         if (plan.safe || StartupPolicy.SYSTEM.equals(plan.driver)) {
-            File clean = new File(app.getFilesDir(), plan.safe ? "compat_gpu" : "system_gpu");
+            String profile = plan.gpuRecovery ? (StartupPolicy.SYSTEM.equals(plan.driver)
+                    ? "recovery_system" : "recovery_turnip") : plan.safe ? "compat_gpu" : "system_gpu";
+            File clean = new File(app.getFilesDir(), profile);
             if (!clean.isDirectory() && !clean.mkdir()) throw new IOException();
             env("PS4RT_GPU_USER_DIR", clean.getAbsolutePath() + "/");
         }
@@ -203,6 +227,11 @@ final class StartupSession {
         int mode = plan.safe ? 0 : RenderPolicy.mode(prefs.getInt("renderMode",0));
         if (!plan.safe && !value("warmupOption").isEmpty()) env("PS4RT_SHADER_WARMUP", value("warmupOption"));
         java.util.Map<String,String> tuning = RenderPolicy.overrides(mode,value("asyncOption"),plan.safe);
+        if (plan.gpuRecovery) {
+            tuning.put("NO_MSAA","1");
+            tuning.put("PARTIAL_HEIGHT_VIEWS","0");
+            tuning.put("FRAMES_AHEAD","1");
+        }
         for (java.util.Map.Entry<String,String> pair : tuning.entrySet())
             env("PS4RT_" + pair.getKey(),pair.getValue());
         if (plan.safe) {
@@ -216,8 +245,9 @@ final class StartupSession {
         }
         if (!prefs.edit().remove("frameWindow")
                 .putString("presentation",nativeLimit ? "运行库限帧 " + fps : "直出")
-                .putString("renderPlan",RenderPolicy.LABELS[mode] + " " + tuning)
+                .putString("renderPlan",(plan.gpuRecovery ? "GPU 恢复" : RenderPolicy.LABELS[mode]) + " " + tuning)
                 .putBoolean("pending", true).putBoolean("foreground", true)
+                .putBoolean("tryingGpuRecovery",plan.gpuRecovery).putBoolean("gpuExit",false)
                 .putString("requested", plan.driver).remove("selfExitAt").remove("crashAt").remove("vkStartup").remove("actual").remove("evidence").putBoolean("tryingSafe", plan.safe)
                 .putInt("pid", android.os.Process.myPid()).putLong("time", System.currentTimeMillis())
                 .putString("stage", "加载运行库").commit()) throw new IOException();
@@ -228,7 +258,7 @@ final class StartupSession {
 
     // Only fixed renderer-owned paths. Never recurse through a link or external game data.
     static void clearCaches(File root) throws IOException {
-        for (String profile : new String[]{"", "compat_gpu/", "system_gpu/"}) {
+        for (String profile : new String[]{"", "compat_gpu/", "system_gpu/", "recovery_system/", "recovery_turnip/"}) {
             for (String dir : new String[]{"shader_cache", "cache/CUSA04712", "cache/CUSA00000"}) {
                 File cache = new File(root, profile + dir);
                 if (!cache.getAbsoluteFile().equals(cache.getCanonicalFile())) throw new IOException();
@@ -251,18 +281,25 @@ final class StartupSession {
     // Run only on the feedback/export worker. A missing or rotated log
     // supplies no evidence about the cause of an exit.
     String crashFrames() {
+        boolean gpu = gpuExit();
         long end = prefs.getLong("selfExitAt", 0);
+        String absent = gpu ? "\nGPU 记录  未获取到本次退出前的错误位置或 Vulkan 错误名" : "";
+        if (gpu && end <= 0) return absent;
         if (end > 0) {
             int pid = prefs.getInt("pid", 0);
-            if (pid <= 0) return "";
+            if (pid <= 0) return absent;
             Process reader = null;
             try {
                 reader = new ProcessBuilder("/system/bin/logcat", "-b", "main", "-d", "-v", "epoch",
-                        "--pid=" + pid, "-s", "PS4CRASH:E").start();
+                        "--pid=" + pid, "-s", gpu ? "PS4RT_GPU:E" : "PS4CRASH:E").start();
                 try (BufferedReader lines = new BufferedReader(new InputStreamReader(reader.getInputStream()))) {
+                    if (gpu) {
+                        String trace = CrashFrames.gpu(lines, pid, prefs.getLong("time",0), end);
+                        return trace.isEmpty() ? absent : trace;
+                    }
                     return CrashFrames.handled(lines, pid, prefs.getLong("time", 0), end);
                 }
-            } catch (IOException | SecurityException ignored) { return ""; }
+            } catch (IOException | SecurityException ignored) { return absent; }
             finally { if (reader != null) reader.destroy(); }
         }
         long time = prefs.getLong("crashAt", 0);
@@ -293,6 +330,7 @@ final class StartupSession {
                 + "\n" + new NativeUpdates(app).status() + "\n" + CpuRuntime.details(app) + "\n" + gpu + "\n" + issue + "\n最近阶段  " + value("stage")
                 + "\n请求驱动  " + value("requested") + " · 实际驱动  " + value("actual")
                 + (value("vkStartup").isEmpty() ? "" : "\n运行库检测\n" + value("vkStartup"))
+                + (gpuExit() ? "\n退出码 23  ·  疑似 GPU 断言失败" : "")
                 + "\n兼容模式  " + prefs.getBoolean("tryingSafe", false)
                 + (value("renderPlan").isEmpty() ? "" : "\n渲染策略  " + value("renderPlan") + " · " + value("presentation"))
                 + (value("frameWindow").isEmpty() ? "" : "\n最近渲染采样  " + value("frameWindow"))

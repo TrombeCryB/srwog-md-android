@@ -323,10 +323,11 @@ public final class StartupActivity extends Activity {
             label("连续失败 " + session.failures() + " 次  ·  " + session.value("stage"), 14, 0xfff5ad95);
         if (!StartupSession.running) {
             if (gpu != null && !gpu.preferred.isEmpty() && CpuRuntime.blocked(this).isEmpty()) {
-                String last = session.value("failed");
-                StartupPolicy.Plan repair = gpu.choose(last.isEmpty() ? 0 : 1, last, "", false);
+                StartupPolicy.Plan repair = session.repair(gpu);
+                if (session.gpuExit()) label("退出码 23  ·  疑似 GPU 断言失败。建议先用 GPU 恢复启动，仍失败请导出诊断报告。",14,0xffffcf81);
                 LinearLayout primary = row();
-                button(primary, "自动修复并启动", true, v -> launch(repair));
+                String driver = StartupPolicy.SYSTEM.equals(repair.driver) ? "系统 Vulkan" : "Turnip";
+                button(primary, repair.gpuRecovery ? "GPU 恢复启动 · " + driver : "自动修复并启动", true, v -> launch(repair));
                 button(primary, "兼容模式启动", false, v ->
                         launch(new StartupPolicy.Plan(gpu.preferred, true)));
                 LinearLayout drivers = row();

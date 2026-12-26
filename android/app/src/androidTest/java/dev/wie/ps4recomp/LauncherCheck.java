@@ -291,6 +291,95 @@ public final class LauncherCheck extends Instrumentation {
         check(!new File(candidate.current,"SAVEDATA-OMI-SYS").exists());
     }
 
+    private static final String ADRENO_850 =
+            "Adreno (TM) 850|5143|44051431|2151133193|4210688|4211039|1|1|1|1|37";
+
+    private void exit23() throws Exception {
+        check(store.prefs.edit().clear().commit());
+        session.identify(ADRENO_850);
+        store.prepare();
+        session.prepare(new StartupPolicy.Plan("system",false));
+        Files.write(new File(files,"vk_driver_state.txt").toPath(),
+                "track=system pending=1".getBytes(StandardCharsets.US_ASCII));
+        check(!StartupSession.sample(store.prefs,new File(files,"vk_driver_state.txt")));
+        session.stage("渲染器就绪，等待稳定显示");
+        Log.e("PS4RT_GPU","[Render.Vulkan] vk_pipeline.cpp:117 Create: ErrorFormatNotSupported /private/fixture");
+        Log.println(Log.ASSERT,"PS4RT_GPU","[Debug] vk_pipeline.cpp:118 Create: Assertion Failed! /private/fixture");
+        // Reproduce the exit classification, not a real hardware driver assertion.
+        Thread.sleep(50);
+        System.exit(23);
+    }
+
+    private void afterExit23() throws Exception {
+        session.reconcile();
+        String summary = session.value("exit");
+        if (!summary.endsWith("exit=1 status=23")) throw new AssertionError(summary);
+        check(session.failures()==1 && !store.prefs.getBoolean("pending",true));
+        session.reconcile();
+        check(session.failures()==1);
+        String evidence = session.crashFrames();
+        if (!evidence.contains("vk_pipeline.cpp:118") || !evidence.contains("ErrorFormatNotSupported")
+                || evidence.contains("fixture")) throw new AssertionError("Missing or unsafe GPU evidence: "+evidence);
+        StartupPolicy gpu = new StartupPolicy(ADRENO_850,true);
+        StartupPolicy.Plan plan = session.auto(gpu);
+        check(plan!=null && plan.gpuRecovery && plan.safe && plan.driver.equals("system"));
+        check(store.prefs.edit().putInt("failures",7).commit());
+        check(session.auto(gpu)==null && session.repair(gpu).gpuRecovery);
+        check(session.report(gpu.details,"").contains("退出码 23"));
+
+        // Exercise the actual recovery action up to the foreground gate. The
+        // asset-free test must not start the SDL activity with fixture data.
+        StartupActivity activity = settings();
+        try {
+            runOnMainSync(() -> {
+                try {
+                    java.lang.reflect.Field probe = StartupActivity.class.getDeclaredField("gpu");
+                    probe.setAccessible(true);
+                    probe.set(activity,gpu);
+                    java.lang.reflect.Method show = StartupActivity.class.getDeclaredMethod("show",String.class);
+                    show.setAccessible(true);
+                    show.invoke(activity,"");
+                    java.lang.reflect.Field active = StartupActivity.class.getDeclaredField("foreground");
+                    active.setAccessible(true);
+                    active.setBoolean(activity,false);
+                    check(findButton(activity.column,"GPU 恢复启动 · 系统 Vulkan").performClick());
+                    java.lang.reflect.Field deferred = StartupActivity.class.getDeclaredField("deferred");
+                    deferred.setAccessible(true);
+                    StartupPolicy.Plan action = (StartupPolicy.Plan)deferred.get(activity);
+                    check(action!=null && action.gpuRecovery && action.driver.equals("system"));
+                    deferred.set(activity,null);
+                } catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
+            });
+        } finally { finishLauncher(activity); }
+
+        // Upgrade from the old formatted report, with no structured exit flag.
+        check(store.prefs.edit().remove("gpuExit").remove("selfExitAt").putInt("runtimeCode",15)
+                .putInt("renderMode",1).putInt("presentLimit",45).commit());
+        store.prepare();
+        check(session.gpuExit() && session.auto(gpu).gpuRecovery);
+        check(session.crashFrames().contains("未获取到"));
+        check(store.prefs.edit().putString("exit",summary.replace("status=23","status=1")).commit());
+        check(!session.gpuExit() && !session.auto(gpu).gpuRecovery);
+        check(store.prefs.edit().putString("exit",summary).commit());
+        plan = session.auto(gpu);
+        session.prepare(plan);
+        check("1".equals(System.getenv("PS4RT_NO_MSAA")) && "1".equals(System.getenv("PS4RT_FRAMES_AHEAD")));
+        check("0".equals(System.getenv("PS4RT_PARTIAL_HEIGHT_VIEWS")));
+        check("0".equals(System.getenv("PS4RT_PIPELINE_CACHE")));
+        check("0".equals(System.getenv("PS4RT_ASYNC_PRESENT")));
+        check("0".equals(System.getenv("PS4_USE_TURNIP")));
+        check(System.getenv("PS4RT_RENDER_SCALE")==null && System.getenv("PS4RT_ENGINE_FPS")==null);
+        check(System.getenv("PS4RT_GPU_USER_DIR").endsWith("/recovery_system/"));
+        check(StartupSession.relayFps==0 && store.prefs.getInt("presentLimit",0)==45);
+        check(store.prefs.getInt("renderMode",0)==1 && !session.gpuExit());
+        File signal = new File(files,"vk_driver_state.txt");
+        Files.write(signal.toPath(),"track=system pending=0".getBytes(StandardCharsets.US_ASCII));
+        check(StartupSession.sample(store.prefs,signal) && session.auto(gpu).gpuRecovery);
+        check(session.failures()==0 && session.value("stable").equals("system"));
+        session.identify(ADRENO_850.replace("850","840"));
+        check(!session.auto(gpu).gpuRecovery);
+    }
+
     private void runPhase() throws Exception {
         app = getTargetContext();
         check("dev.wie.ps4recomp.launchertest".equals(app.getPackageName()));
@@ -300,6 +389,8 @@ public final class LauncherCheck extends Instrumentation {
         store = new UpdateStore(app);
         updates = new NativeUpdates(app);
         switch (phase) {
+            case "exit23": exit23(); return;
+            case "afterExit23": afterExit23(); return;
             case "files": case "media":
                 check(GameLocation.media(app)==phase.equals("media"));
                 File root = GameLocation.current(app);

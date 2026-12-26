@@ -26,6 +26,12 @@ Quick Load requires confirmation. It holds L1, R1 and OPTIONS for 250 ms and kee
 
 The funds tool supports matching CUSA04712 scenario slots only. Export all saves before editing. It checks both balance fields and the two metadata descriptions, edits a staged copy and rechecks the reviewed slot before swapping directories. A successful edit rotates the same single backup used for imports. Restore it from save management. PS3 conversion, live experience multipliers and item edits are outside this implementation.
 
+## GPU recovery after exit 23
+
+Revision 6 of the bundled standard library has two GPU assertion exits with code 23. A self-exit with this status after the driver watchdog starts is a recovery hint. It alone cannot identify the failed operation. On Android 11 or newer, export the report before retrying. When the previous process log is still available, only source locations and recognized Vulkan error names from its launch window are included.
+
+The first recovery attempt uses system Vulkan when it meets all requirements, or Turnip when required. It separates cache directories, disables MSAA and partial-height texture reuse, requests one frame ahead and uses the existing compatibility settings. It preserves the saved profile and resolution. After repeated failures the launcher waits for a manual choice. A second guarded attempt can select Turnip if the system driver failed in recovery. Only stable presentation promotes a recovery profile. The Android test simulates the GPU log and process exit, without loading game data or validating a particular driver.
+
 ## Player settings
 
 Long-press the app icon and select 画质与存档. Graphics presets set scene resolution, anisotropic filtering and CAS. The FPS badge reads the current process's renderer presentation windows (120 frames). Missing or stale samples show no rate. Compatibility mode overrides the warmup and asynchronous presentation switches.

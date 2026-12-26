@@ -61,7 +61,22 @@ final class StartupPolicy {
     static final class Plan {
         final String driver;
         final boolean safe;
-        Plan(String driver, boolean safe) { this.driver = driver; this.safe = safe; }
+        final boolean gpuRecovery;
+        Plan(String driver, boolean safe) { this(driver,safe,false); }
+        Plan(String driver, boolean safe, boolean gpuRecovery) {
+            this.driver = driver;
+            this.safe = safe || gpuRecovery;
+            this.gpuRecovery = gpuRecovery;
+        }
+    }
+
+    // A Turnip request can silently fall back to the system ICD. Give a capable
+    // system driver one isolated, synchronous attempt before switching back.
+    Plan recoverGpu(String actual, boolean alreadyGuarded) {
+        if (preferred.isEmpty()) return null;
+        String driver = system ? SYSTEM : preferred;
+        if (alreadyGuarded && SYSTEM.equals(actual) && turnip) driver = TURNIP;
+        return new Plan(driver,true,true);
     }
 
     Plan choose(int failures, String failed, String known, boolean safe) {

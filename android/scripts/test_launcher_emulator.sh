@@ -35,10 +35,23 @@ cp "$out/title.sfo" "$out/app0/sce_sys/param.sfo"
 for name in archive/common.zpsarc archive/battle.zpsarc movie/mv_archive.slim.cpk; do
     printf 'fixture' > "$out/app0/$name"
 done
-for phase in missing mismatch busyCancel busyBack idleCancel idleBack destroy fresh relaunch upgrade trial confirm rollback cleanup files media; do
+# Historical process exit reasons are exposed on Android 11 and newer.
+exit_phases=""
+if [[ $(device shell getprop ro.build.version.sdk | tr -d '\r') -ge 30 ]]; then
+    exit_phases="exit23 afterExit23"
+else
+    echo "SKIP exit23: requires ApplicationExitInfo (API 30+)"
+fi
+for phase in missing mismatch busyCancel busyBack idleCancel idleBack destroy fresh relaunch upgrade trial confirm rollback cleanup files media $exit_phases; do
     if [[ "$phase" == files || "$phase" == media ]]; then
         printf '%s' "$phase" > "$out/guest_image.bin"
         ANDROID_SERIAL="$serial" bash android/scripts/stage_debug_data.sh "$app" "$out/guest_image.bin" "$out/app0"
+    fi
+    if [[ "$phase" == exit23 ]]; then
+        # This process deliberately terminates. The next phase verifies the OS exit record.
+        echo "Triggering synthetic exit 23 for verification in the next process"
+        device shell am instrument -w -e phase "$phase" "$app.test/dev.wie.ps4recomp.LauncherCheck"
+        continue
     fi
     result=$(device shell am instrument -w -e phase "$phase" "$app.test/dev.wie.ps4recomp.LauncherCheck")
     echo "$result"
