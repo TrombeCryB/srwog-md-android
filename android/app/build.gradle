@@ -69,6 +69,28 @@ if (publicKey) {
     if (key.modulus.bitLength() < 2048) throw new GradleException('Use an RSA public key of at least 2048 bits.')
 }
 
+// Both supported SDL releases load native libraries immediately after Activity.onCreate.
+// Let a rejected task restoration finish without entering SDL. Never edit the SDK checkout.
+def stagedSdl = layout.buildDirectory.dir("generated/launcherSdl")
+def stageLauncherSdl = tasks.register('stageLauncherSdl', Sync) {
+    from "${sdl3Src}/android-project/app/src/main/java"
+    into stagedSdl
+    filteringCharset = 'UTF-8'
+    filesMatching('org/libsdl/app/SDLActivity.java') {
+        filter { String line ->
+            line.trim() == 'super.onCreate(savedInstanceState);' ?
+                    line + '\n        if (isFinishing()) return; // Launcher rejected restoration.' : line
+        }
+    }
+    doLast {
+        def glue = stagedSdl.get().file('org/libsdl/app/SDLActivity.java').asFile.getText('UTF-8')
+        def guard = 'if (isFinishing()) return; // Launcher rejected restoration.'
+        if (glue.count(guard) != 1 || glue.indexOf(guard) > glue.indexOf('loadLibraries();'))
+            throw new GradleException('Check the launcher restore guard against this SDLActivity version.')
+    }
+}
+tasks.named('preBuild') { dependsOn stageLauncherSdl }
+
 android {
     buildFeatures { buildConfig true }
     namespace 'dev.wie.ps4recomp'
@@ -121,7 +143,7 @@ android {
 
     sourceSets.main {
         // SDLActivity and its Java glue live in the SDL3 source tree.
-        java.srcDirs += ["${sdl3Src}/android-project/app/src/main/java"]
+        java.srcDir(stagedSdl)
         if (usePrebuiltJni) {
             jniLibs.srcDirs = [prebuiltJniDir]
         } else if (!ciJavaOnly) {

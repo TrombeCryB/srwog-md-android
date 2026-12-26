@@ -187,6 +187,8 @@ public final class UpdateLifecycleTest {
             Path out = Path.of(args[0]);
             Files.writeString(out.resolve("public.txt"),BuildConfig.SRW_UPDATE_PUBLIC_KEY);
             Files.write(out.resolve("test.zip"),archive);
+            Files.write(out.resolve("title.sfo"),SaveReviewTest.metadata(null));
+            Files.write(out.resolve("save.zip"),SaveReviewTest.zip(1,null,SaveReviewTest.B).readAllBytes());
             for (int i=7;i<=9;i++) {
                 JSONObject data = payload(i).put("package","dev.wie.ps4recomp.launchertest")
                         .put("version","1.8.0");

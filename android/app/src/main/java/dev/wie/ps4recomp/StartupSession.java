@@ -183,7 +183,9 @@ final class StartupSession {
     void prepare(StartupPolicy.Plan plan) throws Exception {
         if (running) throw new IllegalStateException();
         File storage = app.getExternalFilesDir(null);
-        if (storage == null || GameLocation.current(app) == null) throw new IOException("Storage unavailable");
+        // A cached GPU plan does not establish the save namespace after process death.
+        if (storage == null || !GameArchive.ready(GameLocation.current(app)))
+            throw new IOException("Game data or title metadata unavailable");
         SaveArchive.recover(storage);
         env("PS4_SAVEDATA_DIR", new File(storage,"saves").getAbsolutePath());
         if (watchdog.exists() && !watchdog.delete()) throw new IOException();

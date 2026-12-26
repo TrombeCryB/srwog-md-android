@@ -26,10 +26,20 @@ for apk in "$base/debug/app-debug.apk" "$base/androidTest/debug/app-debug-androi
         trap 'device uninstall "$app.test"; device uninstall "$app"; rm -rf "$out"' EXIT
     fi
 done
-for file in trial7.json trial8.json trial9.json test.zip; do
+for file in trial7.json trial8.json trial9.json test.zip title.sfo save.zip; do
     device shell -T "run-as $app sh -c 'mkdir -p files && cat > files/$file'" < "$out/$file"
 done
-for phase in trial confirm rollback cleanup; do
+# Verify both installer roots using the real launcher's metadata reader.
+mkdir -p "$out/app0/"{archive,movie,sce_sys}
+cp "$out/title.sfo" "$out/app0/sce_sys/param.sfo"
+for name in archive/common.zpsarc archive/battle.zpsarc movie/mv_archive.slim.cpk; do
+    printf 'fixture' > "$out/app0/$name"
+done
+for phase in missing mismatch busyCancel busyBack idleCancel idleBack destroy fresh relaunch upgrade trial confirm rollback cleanup files media; do
+    if [[ "$phase" == files || "$phase" == media ]]; then
+        printf '%s' "$phase" > "$out/guest_image.bin"
+        ANDROID_SERIAL="$serial" bash android/scripts/stage_debug_data.sh "$app" "$out/guest_image.bin" "$out/app0"
+    fi
     result=$(device shell am instrument -w -e phase "$phase" "$app.test/dev.wie.ps4recomp.LauncherCheck")
     echo "$result"
     grep -q "result=PASS $phase" <<<"$result"
